@@ -21,11 +21,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 
 #include <QWindow>
 #include <QScreen>
 #include <QToolTip>
+#include <QFileInfo>
+#include <QAction>
 #include <QApplication>
+#include <QBoxLayout>
+#include <QPushButton>
+#include <QWhatsThis>
 
 #if WIN32
 #include <Windows.h>
@@ -46,32 +52,41 @@
 #include "Qt/fceuWrapper.h"
 #include "Qt/ConsoleUtilities.h"
 
+static std::string fceuExecPath;
 //---------------------------------------------------------------------------
-int  getDirFromFile( const char *path, char *dir )
+void addWhatsThisButton(QBoxLayout *layout, QWidget *parent)
 {
-	int i, lastSlash = -1, lastPeriod = -1;
+	QAction *action = QWhatsThis::createAction(parent);
+	QPushButton *button = new QPushButton(parent);
 
-	i=0; 
-	while ( path[i] != 0 )
-	{
-		if ( path[i] == '/' )
-		{
-			lastSlash = i;
-		}
-		else if ( path[i] == '.' )
-		{
-			lastPeriod = i;
-		}
-		dir[i] = path[i]; i++;
-	}
-	dir[i] = 0;
+	action->setText(QCoreApplication::translate("DialogHelp", "What's This?"));
+	action->setToolTip(QCoreApplication::translate("DialogHelp", "Click, then select a control for more information. You can also press Shift+F1."));
+	button->setText(action->text());
+	button->setToolTip(action->toolTip());
+	QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
+	layout->addWidget(button);
+	parent->addAction(action);
+}
+//---------------------------------------------------------------------------
+int  getDirFromFile( const char *path, std::string &dir )
+{
+	dir.clear();
 
-	if ( lastPeriod >= 0 )
+	if (path[0] != 0)
 	{
-		if ( lastPeriod > lastSlash )
+		QFileInfo fi;
+
+		fi.setFile( QString(path) );
+
+		if (fi.exists())
 		{
-			dir[lastSlash] = 0;
+			dir = fi.canonicalPath().toLocal8Bit().constData();
 		}
+		else
+		{
+			dir = fi.absolutePath().toLocal8Bit().constData();
+		}
+		//printf("Dir: '%s'\n", dir.c_str());
 	}
 
 	return 0;
@@ -79,7 +94,7 @@ int  getDirFromFile( const char *path, char *dir )
 //---------------------------------------------------------------------------
 const char *getRomFile( void )
 {
-	static char filePath[2048];
+	static std::string filePath;
 
 	if ( GameInfo )
 	{
@@ -88,32 +103,32 @@ const char *getRomFile( void )
 
 		if ( GameInfo->archiveFilename != NULL )
 		{
-			char dir[1024], base[512], suffix[64];
+			std::string dir, base, suffix;
 
-			parseFilepath( GameInfo->archiveFilename, dir, base, suffix );
+			parseFilepath( GameInfo->archiveFilename, &dir, &base, &suffix );
 
-			filePath[0] = 0;
+			filePath.clear();
 
-			if ( dir[0] != 0 )
+			if ( dir.size() != 0 )
 			{
-				strcat( filePath, dir );
+				filePath.append( dir );
 			}
 
-			parseFilepath( GameInfo->filename, dir, base, suffix );
+			parseFilepath( GameInfo->filename, &dir, &base, &suffix );
 
-			strcat( filePath, base   );
-			strcat( filePath, suffix );
+			filePath.append( base   );
+			filePath.append( suffix );
 
-			//printf("ArchivePath: '%s' \n", filePath );
+			//printf("ArchivePath: '%s' \n", filePath.c_str() );
 
-			return filePath;
+			return filePath.c_str();
 		}
 		else
 		{
 			return GameInfo->filename;
 		}
 	}
-	return NULL;
+	return nullptr;
 }
 //---------------------------------------------------------------------------
 // Return file base name stripping out preceding path and trailing suffix.
@@ -163,19 +178,25 @@ int getFileBaseName( const char *filepath, char *base, char *suffix )
 	return end;
 }
 //---------------------------------------------------------------------------
-int parseFilepath( const char *filepath, char *dir, char *base, char *suffix )
+int parseFilepath( const char *filepath, std::string *dir, std::string *base, std::string *suffix )
 {
-	int i=0,j=0,end=0;
-
-	if ( suffix != NULL )
+	if (dir)
 	{
-		suffix[0] = 0;
+		dir->clear();
 	}
+	if (base)
+	{
+		base->clear();
+	}
+	if (suffix)
+	{
+		suffix->clear();
+	}
+
+	size_t i=0,j=0;
+
 	if ( filepath == NULL )
 	{
-		if ( dir   ) dir[0] = 0;
-		if ( base  ) base[0] = 0;
-		if ( suffix) suffix[0] = 0;
 		return 0;
 	}
 	i=0; j=0;
@@ -187,57 +208,55 @@ int parseFilepath( const char *filepath, char *dir, char *base, char *suffix )
 		}
 		if ( dir )
 		{
-			dir[i] = filepath[i];
+			dir->push_back(filepath[i]);
 		}
 		i++;
 	}
-	if ( dir )
+	if (dir)
 	{
-		dir[j] = 0;
+		if (j > 0)
+		{
+			dir->erase(j);
+		}
 	}
 	i = j;
 
-	if ( base == NULL )
-	{
-		return end;
-	}
-
-	j=0;
 	while ( filepath[i] != 0 )
 	{
-		base[j] = filepath[i]; i++; j++;
-	}
-	base[j] = 0; end=j;
-
-	if ( suffix )
-	{
-		suffix[0] = 0;
-	}
-
-	while ( j > 1 )
-	{
-		j--;
-		if ( base[j] == '.' )
+		if (filepath[i] == '.')
 		{
-			if ( suffix )
+			j = i;
+		}
+		if (base)
+		{
+			base->push_back(filepath[i]);
+		}
+		i++;
+	}
+
+	if (filepath[j] == '.')
+	{
+		if ( suffix )
+		{
+			suffix->assign( &filepath[j] );
+		}
+		if (base)
+		{
+			i = base->find_last_of('.');
+
+			if ( i != std::string::npos )
 			{
-				strcpy( suffix, &base[j] );
+				base->erase(i);
 			}
-			end=j; base[j] = 0; 
-			break;
 		}
 	}
-	return end;
+	return 0;
 }
 //---------------------------------------------------------------------------
 //  Returns the path of fceux.exe as a string.
-int fceuExecutablePath( char *outputPath, int outputSize )
+static int _fceuExecutablePath( std::string &outputPath )
 {
-	if ( (outputPath == NULL) || (outputSize <= 0) )
-	{
-		return -1;
-	}
-	outputPath[0] = 0;
+	outputPath.clear();
 
 #ifdef WIN32
 	char fullPath[2048];
@@ -248,8 +267,7 @@ int fceuExecutablePath( char *outputPath, int outputSize )
 	GetModuleFileNameA(NULL, fullPath, 2048);
 	_splitpath(fullPath, driveLetter, directory, NULL, NULL);
 	snprintf(finalPath, sizeof(finalPath), "%s%s", driveLetter, directory);
-	strncpy( outputPath, finalPath, outputSize );
-	outputPath[outputSize-1] = 0;
+	outputPath.assign( finalPath );
 
 	return 0;
 #elif __linux__ || __unix__
@@ -267,8 +285,7 @@ int fceuExecutablePath( char *outputPath, int outputSize )
 		if ( dir )
 		{
 			//printf("DIR Path: '%s' \n", dir );
-			strncpy( outputPath, dir, outputSize );
-			outputPath[outputSize-1] = 0;
+			outputPath.assign( dir );
 			return 0;
 		}
 	}
@@ -288,13 +305,21 @@ int fceuExecutablePath( char *outputPath, int outputSize )
 		if ( dir )
 		{
 			//printf("DIR Path: '%s' \n", dir );
-			strncpy( outputPath, dir, outputSize );
-			outputPath[outputSize-1] = 0;
+			outputPath.assign( dir );
 			return 0;
 		}
 	}
 #endif
 	return -1;
+}
+//---------------------------------------------------------------------------
+const char *fceuExecutablePath(void)
+{
+	if (fceuExecPath.size() == 0)
+	{
+		_fceuExecutablePath( fceuExecPath );
+	}
+	return fceuExecPath.c_str();
 }
 //---------------------------------------------------------------------------
 int fceuLoadConfigColor( const char *confName, QColor *color )
@@ -305,7 +330,11 @@ int fceuLoadConfigColor( const char *confName, QColor *color )
 
 	if ( (color != NULL) && (colorString.size() > 0) )
 	{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 4, 0 )
+		*color = QColor::fromString( colorString.c_str() );
+#else
 		color->setNamedColor( colorString.c_str() );
+#endif
 	}
 	return 0;
 }
@@ -528,13 +557,13 @@ void fceuDecIntValidtor::setMinMax( long long int min, long long int max)
 QValidator::State fceuDecIntValidtor::validate(QString &input, int &pos) const
 {
    long long int i, v;
-   //printf("Validate: %i '%s'\n", input.size(), input.toStdString().c_str() );
+   //printf("Validate: %i '%s'\n", input.size(), input.toLocal8Bit().constData() );
 
    if ( input.size() == 0 )
    {
       return QValidator::Acceptable;
    }
-   std::string s = input.toStdString();
+   std::string s = input.toLocal8Bit().constData();
    i=0;
 
    if (s[i] == '-')
@@ -595,14 +624,14 @@ void fceuHexIntValidtor::setMinMax( long long int min, long long int max)
 QValidator::State fceuHexIntValidtor::validate(QString &input, int &pos) const
 {
    long long int i, v;
-   //printf("Validate: %i '%s'\n", input.size(), input.toStdString().c_str() );
+   //printf("Validate: %i '%s'\n", input.size(), input.toLocal8Bit().constData() );
 
    if ( input.size() == 0 )
    {
       return QValidator::Acceptable;
    }
 	input = input.toUpper();
-   std::string s = input.toStdString();
+   std::string s = input.toLocal8Bit().constData();
    i=0;
 
    if (s[i] == '-')
@@ -1332,7 +1361,7 @@ QString fceuGetOpcodeToolTip( uint8_t *opcode, int size )
 
 	for (int i=0; i<size; i++)
 	{
-		sprintf(stmp, "$%02X  ", opcode[i] );
+		snprintf(stmp, sizeof(stmp), "$%02X  ", opcode[i] );
 
 		text.append( stmp );
 	}
@@ -1340,7 +1369,7 @@ QString fceuGetOpcodeToolTip( uint8_t *opcode, int size )
 	text.append( addrMode );
 
 	text.append( "\nCycle Count:\t\t" );
-	sprintf( stmp, "%i", X6502_GetOpcodeCycles( opcode[0] ) );
+	snprintf( stmp, sizeof(stmp), "%i", X6502_GetOpcodeCycles( opcode[0] ) );
 	text.append( stmp );
 	text.append( "\n" );
 
@@ -1374,5 +1403,47 @@ QString fceuGetOpcodeToolTip( uint8_t *opcode, int size )
 	}
 
 	return QString::fromStdString( text );
+}
+//----------------------------------------------------
+QWidget *fceuToolWindowParent( QWidget *parent )
+{
+	int  separate = 0;
+	g_config->getOption ("SDL.ToolWindowTaskbarEntry", &separate);
+
+	// A top level window without a parent gets its own taskbar entry
+	return separate ? nullptr : parent;
+}
+//----------------------------------------------------
+void  setCheckBoxFromProperty( QCheckBox *cbx, const char *property )
+{
+	int  pval;
+	g_config->getOption (property, &pval);
+
+	cbx->setCheckState( pval ? Qt::Checked : Qt::Unchecked );
+}
+//----------------------------------------------------
+void  setComboBoxFromProperty( QComboBox *cbx, const char *property )
+{
+	int  i, pval;
+	g_config->getOption (property, &pval);
+
+	for (i=0; i<cbx->count(); i++)
+	{
+		if ( pval == cbx->itemData(i).toInt() )
+		{
+			cbx->setCurrentIndex(i); break;
+		}
+	}
+}
+//---------------------------------------------------------------------------
+void  setComboBoxFromValue( QComboBox *cbx, int pval )
+{
+	for (int i=0; i<cbx->count(); i++)
+	{
+		if ( pval == cbx->itemData(i).toInt() )
+		{
+			cbx->setCurrentIndex(i); break;
+		}
+	}
 }
 //---------------------------------------------------------------------------

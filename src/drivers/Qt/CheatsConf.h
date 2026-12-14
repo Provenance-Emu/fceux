@@ -30,12 +30,12 @@ public:
 
 	int addSearchResult(uint32_t a, uint8_t last, uint8_t current);
 
-	int activeCheatListCB(char *name, uint32 a, uint8 v, int c, int s, int type, void *data);
+	int activeCheatListCB(const char *name, uint32 a, uint8 v, int c, int s, int type, void *data);
 
 	void showActiveCheatList(bool redraw);
 
 protected:
-	void closeEvent(QCloseEvent *event);
+	void closeEvent(QCloseEvent *event) override;
 
 	QGroupBox *actCheatFrame;
 	QGroupBox *cheatSearchFrame;
@@ -67,11 +67,11 @@ protected:
 	QLineEdit *neValEntry;
 	QLineEdit *grValEntry;
 	QLineEdit *ltValEntry;
+	QComboBox *typeEntry;
 	QFont font;
 
 	int fontCharWidth;
 	int actvCheatIdx;
-	bool actvCheatRedraw;
 	bool pauseWhileActive;
 	bool wasPausedByCheats;
 
@@ -92,9 +92,9 @@ private slots:
 	void addActvCheat(void);
 	void deleteActvCheat(void);
 	void updateCheatParameters(void);
-	void autoLoadSaveCheats(int state);
-	void globalEnableCheats(int state);
-	void pauseWindowState(int state);
+	void autoLoadSaveCheats(bool state);
+	void globalEnableCheats(bool state);
+	void pauseWindowState(bool state);
 	void actvCheatItemClicked(QTreeWidgetItem *item, int column);
 };
 

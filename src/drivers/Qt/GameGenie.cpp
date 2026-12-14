@@ -42,8 +42,10 @@
 #include "Qt/config.h"
 #include "Qt/keyscan.h"
 #include "Qt/fceuWrapper.h"
+#include "Qt/CheatsConf.h"
 #include "Qt/HexEditor.h"
 #include "Qt/GameGenie.h"
+#include "Qt/WindowLayoutManager.h"
 
 static const char *GameGenieLetters = "APZLGITYEOXUKSVN";
 
@@ -59,14 +61,14 @@ class fceuGGCodeValidtor : public QValidator
 		QValidator::State validate(QString &input, int &pos) const
 		{
 		   int i,j, ok;
-		   //printf("Validate: %i '%s'\n", input.size(), input.toStdString().c_str() );
+		   //printf("Validate: %i '%s'\n", input.size(), input.toLocal8Bit().constData() );
 		
 		   if ( input.size() == 0 )
 		   {
 		      return QValidator::Acceptable;
 		   }
 			input = input.toUpper();
-		   std::string s = input.toStdString();
+		   std::string s = input.toLocal8Bit().constData();
 		   i=0; 
 
 			while ( s[i] != 0 )
@@ -93,6 +95,23 @@ class fceuGGCodeValidtor : public QValidator
 
 	private:
 };
+//----------------------------------------------------------------------------
+static GameGenieDialog_t *gameGenieWin = nullptr;
+//----------------------------------------------------------------------------
+int openGameGenieWindow( QWidget *parent )
+{
+	if ( gameGenieWin != nullptr )
+	{
+		gameGenieWin->activateWindow();
+		gameGenieWin->raise();
+		return -1;
+	}
+	gameGenieWin = new GameGenieDialog_t(parent);
+
+	gameGenieWin->show();
+
+	return 0;
+}
 //----------------------------------------------------------------------------
 GameGenieDialog_t::GameGenieDialog_t(QWidget *parent)
 	: QDialog( parent )
@@ -231,19 +250,35 @@ GameGenieDialog_t::GameGenieDialog_t(QWidget *parent)
 
 	addCheatBtn->setEnabled( false );
 
-	restoreGeometry(settings.value("GameGenieWindow/geometry").toByteArray());
+	WindowLayoutManager *layoutMgr = WindowLayoutManager::instance();
+
+	layoutMgr->registerWindow( this, "GameGenie" );
+
+	if ( !layoutMgr->restorePendingLayout( this ) )
+	{
+		restoreGeometry(settings.value("GameGenieWindow/geometry").toByteArray());
+	}
+
+	connect( this, SIGNAL(rejected(void)), this, SLOT(deleteLater(void)));
 }
 //----------------------------------------------------------------------------
 GameGenieDialog_t::~GameGenieDialog_t(void)
 {
 	QSettings settings;
+
+	WindowLayoutManager::instance()->unregisterWindow( this );
+
+	if ( gameGenieWin == this )
+	{
+		gameGenieWin = nullptr;
+	}
 	//printf("Destroy Game Genie Window\n");
 	settings.setValue("GameGenieWindow/geometry", saveGeometry());
 }
 //----------------------------------------------------------------------------
 void GameGenieDialog_t::closeEvent(QCloseEvent *event)
 {
-	printf("Game Genie Close Window Event\n");
+	//printf("Game Genie Close Window Event\n");
 	done(0);
 	deleteLater();
 	event->accept();
@@ -261,24 +296,24 @@ void GameGenieDialog_t::addCheatClicked(void)
 	int a = -1, v = -1, c = -1;
 	std::string name;
 
-	name = ggCode->text().toStdString();
+	name = ggCode->text().toLocal8Bit().constData();
 
 	if ( addr->text().size() > 0 )
 	{
-		a = strtol( addr->text().toStdString().c_str(), NULL, 16 );
+		a = strtol( addr->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 	if ( val->text().size() > 0 )
 	{
-		v = strtol( val->text().toStdString().c_str(), NULL, 16 );
+		v = strtol( val->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 	if ( cmp->text().size() > 0 )
 	{
-		c = strtol( cmp->text().toStdString().c_str(), NULL, 16 );
+		c = strtol( cmp->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 
-	FCEU_WRAPPER_LOCK();
+	FCEU_WRAPPER_SCOPED_LOCK();
 	FCEUI_AddCheat( name.c_str(), a, v, c, 1 );
-	FCEU_WRAPPER_UNLOCK();
+	updateCheatDialog();
 
 }
 //----------------------------------------------------------------------------
@@ -286,7 +321,7 @@ void GameGenieDialog_t::romAddrDoubleClicked(QTreeWidgetItem *item, int column)
 {
 	int addr;
 
-	addr = strtol( item->text(0).toStdString().c_str(), NULL, 16 );
+	addr = strtol( item->text(0).toLocal8Bit().constData(), NULL, 16 );
 
 	printf("ROM Addr: %06X \n", addr );
 
@@ -298,12 +333,12 @@ void GameGenieDialog_t::addrChanged(const QString &s)
 	int a, v, c = -1;
 	char gg[12];
 
-	a = strtol(           s.toStdString().c_str(), NULL, 16 );
-	v = strtol( val->text().toStdString().c_str(), NULL, 16 );
+	a = strtol(           s.toLocal8Bit().constData(), NULL, 16 );
+	v = strtol( val->text().toLocal8Bit().constData(), NULL, 16 );
 
 	if ( cmp->text().size() > 0 )
 	{
-		c = strtol( cmp->text().toStdString().c_str(), NULL, 16 );
+		c = strtol( cmp->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 
 	EncodeGG( gg, a, v, c );
@@ -318,12 +353,12 @@ void GameGenieDialog_t::cmpChanged(const QString &s)
 	int a, v, c = -1;
 	char gg[12];
 
-	a = strtol( addr->text().toStdString().c_str(), NULL, 16 );
-	v = strtol(  val->text().toStdString().c_str(), NULL, 16 );
+	a = strtol( addr->text().toLocal8Bit().constData(), NULL, 16 );
+	v = strtol(  val->text().toLocal8Bit().constData(), NULL, 16 );
 
 	if ( s.size() > 0 )
 	{
-		c = strtol( s.toStdString().c_str(), NULL, 16 );
+		c = strtol( s.toLocal8Bit().constData(), NULL, 16 );
 	}
 
 	EncodeGG( gg, a, v, c );
@@ -338,12 +373,12 @@ void GameGenieDialog_t::valChanged(const QString &s)
 	int a, v, c = -1;
 	char gg[12];
 
-	a = strtol( addr->text().toStdString().c_str(), NULL, 16 );
-	v = strtol(            s.toStdString().c_str(), NULL, 16 );
+	a = strtol( addr->text().toLocal8Bit().constData(), NULL, 16 );
+	v = strtol(            s.toLocal8Bit().constData(), NULL, 16 );
 
 	if ( cmp->text().size() > 0 )
 	{
-		c = strtol( cmp->text().toStdString().c_str(), NULL, 16 );
+		c = strtol( cmp->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 	EncodeGG( gg, a, v, c );
 
@@ -360,13 +395,13 @@ void GameGenieDialog_t::ggChanged(const QString &s)
 
 	memset( gg, 0, sizeof(gg) );
 
-	strncpy( gg, ggCode->text().toStdString().c_str(), 8 );
+	strncpy( gg, ggCode->text().toLocal8Bit().constData(), 8 );
 
 	FCEUI_DecodeGG( gg, &a, &v, &c);
 
 	if ( a >= 0 )
 	{
-		sprintf( stmp, "%04X", a );
+		snprintf( stmp, sizeof(stmp), "%04X", a );
 
 		addr->setText( tr(stmp) );
 	}
@@ -377,7 +412,7 @@ void GameGenieDialog_t::ggChanged(const QString &s)
 
 	if ( v >= 0 )
 	{
-		sprintf( stmp, "%02X", v );
+		snprintf( stmp, sizeof(stmp), "%02X", v );
 
 		val->setText( tr(stmp) );
 	}
@@ -388,7 +423,7 @@ void GameGenieDialog_t::ggChanged(const QString &s)
 
 	if ( c >= 0 )
 	{
-		sprintf( stmp, "%02X", c );
+		snprintf( stmp, sizeof(stmp), "%02X", c );
 
 		cmp->setText( tr(stmp) );
 	}
@@ -433,7 +468,6 @@ void EncodeGG(char *str, int a, int v, int c)
 //----------------------------------------------------------------------------
 void GameGenieDialog_t::ListGGAddresses(void)
 {
-	int i; //mbg merge 7/18/06 changed from int
 	int a = -1; int v = -1; int c = -1;
 	QTreeWidgetItem *item;
 	char str[32];
@@ -441,15 +475,15 @@ void GameGenieDialog_t::ListGGAddresses(void)
 
 	if ( addr->text().size() > 0 )
 	{
-		a = strtol( addr->text().toStdString().c_str(), NULL, 16 );
+		a = strtol( addr->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 	if ( val->text().size() > 0 )
 	{
-		v = strtol( val->text().toStdString().c_str(), NULL, 16 );
+		v = strtol( val->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 	if ( cmp->text().size() > 0 )
 	{
-		c = strtol( cmp->text().toStdString().c_str(), NULL, 16 );
+		c = strtol( cmp->text().toLocal8Bit().constData(), NULL, 16 );
 	}
 	// also enable/disable the add GG button here
 	addCheatEmable = (a >= 0) && ( (ggCode->text().size() == 6) || (ggCode->text().size() == 8) );
@@ -460,13 +494,13 @@ void GameGenieDialog_t::ListGGAddresses(void)
 
 	if (a != -1 && v != -1)
 	{
-		for (i = 0; i < PRGsize[0]; i += 0x2000)
+		for (unsigned int i = 0; i < PRGsize[0]; i += 0x2000)
 		{
 			if (c == -1 || PRGptr[0][i + (a & 0x1FFF)] == c)
 			{
 				item = new QTreeWidgetItem();
 
-				sprintf(str, "%06X", i + (a & 0x1FFF) + 0x10);
+				snprintf(str, sizeof(str), "%06X", i + (a & 0x1FFF) + 0x10);
 
 				//printf("Added ROM ADDR: %s\n", str );
 				item->setText( 0, tr(str) );

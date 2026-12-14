@@ -38,6 +38,7 @@
 #include "Qt/SymbolicDebug.h"
 #include "Qt/ConsoleUtilities.h"
 #include "Qt/ColorMenu.h"
+#include "Qt/WindowLayoutManager.h"
 #include "../../debug.h"
 
 struct dbg_asm_entry_t
@@ -167,6 +168,8 @@ class QAsmView : public QWidget
 
 		QFont getFont(void){ return font; };
 
+		enum UpdateType { UPDATE_NONE, UPDATE_ALL, UPDATE_NO_SCROLL };
+
 	protected:
 		bool event(QEvent *event) override;
 		void paintEvent(QPaintEvent *event) override;
@@ -190,9 +193,9 @@ class QAsmView : public QWidget
 		void setHighlightEndCoord( int x, int y );
 		void loadClipboard( const char *txt );
 		void drawText( QPainter *painter, int x, int y, const char *txt );
-		void drawAsmLine( QPainter *painter, int x, int y, const char *txt );
-		void drawLabelLine( QPainter *painter, int x, int y, const char *txt );
-		void drawCommentLine( QPainter *painter, int x, int y, const char *txt );
+		void drawAsmLine( QPainter *painter, int x, int y, const char *txt, const QColor *background = nullptr );
+		void drawLabelLine( QPainter *painter, int x, int y, const char *txt, const QColor *background = nullptr );
+		void drawCommentLine( QPainter *painter, int x, int y, const char *txt, const QColor *background = nullptr );
 		void drawPointerPC( QPainter *painter, int xl, int yl );
 
 	private:
@@ -314,7 +317,21 @@ class ppuRegPopup : public fceuCustomToolTip
 	private:
 };
 
-class ppuCtrlRegDpy : public QLineEdit
+class DebuggerStatusEdit : public QLineEdit
+{
+public:
+	DebuggerStatusEdit(int minimumCharacters, int maximumCharacters, QWidget *parent = nullptr);
+
+protected:
+	bool event(QEvent *event) override;
+
+private:
+	void updateWidth();
+	int minimumCharacters;
+	int maximumCharacters;
+};
+
+class ppuCtrlRegDpy : public DebuggerStatusEdit
 {
    Q_OBJECT
 
@@ -420,7 +437,52 @@ class DebugBreakOnDialog : public QDialog
 		void resetDeltas(void);
 };
 
-class ConsoleDebugger : public QDialog
+class DebuggerBreakpointEditor : public QDialog
+{
+   Q_OBJECT
+
+	public:
+		DebuggerBreakpointEditor(int editIndex = -1, watchpointinfo *wpIn = nullptr, QWidget *parent = 0);
+		~DebuggerBreakpointEditor(void);
+
+		void loadBreakpoint(void);
+
+	protected:
+		void closeEvent(QCloseEvent *event) override;
+		void checkDataValid(void);
+
+	private:
+		int editIdx;
+		watchpointinfo *wp;
+
+		QLineEdit *addr1;
+		QLineEdit *addr2;
+		QLineEdit *cond;
+		QLineEdit *name;
+		QCheckBox *forbidChkBox;
+		QCheckBox *rbp;
+		QCheckBox *wbp;
+		QCheckBox *xbp;
+		QCheckBox *ebp;
+		QLabel    *msgLbl;
+
+		QPushButton *okButton;
+		QPushButton *cancelButton;
+		QRadioButton *cpu_radio;
+		QRadioButton *ppu_radio;
+		QRadioButton *oam_radio;
+		QRadioButton *rom_radio;
+
+		bool condValid;
+
+	private slots:
+		void closeWindow(int ret);
+		void typeChanged(bool checked);
+		void addressTextChanged( const QString &text );
+		void conditionTextChanged( const QString &text );
+};
+
+class ConsoleDebugger : public QDialog, public WindowLayoutClient
 {
    Q_OBJECT
 
@@ -428,7 +490,10 @@ class ConsoleDebugger : public QDialog
 		ConsoleDebugger(QWidget *parent = 0);
 		~ConsoleDebugger(void);
 
-		void updateWindowData(void);
+		void saveLayoutState( const QString &profileName, QSettings &settings ) override;
+		void loadLayoutState( const QString &profileName, QSettings &settings ) override;
+
+		void updateWindowData(enum QAsmView::UpdateType type);
 		void updateRegisterView(void);
 		void updateTabVisibility(void);
 		void breakPointNotify(int bpNum);
@@ -437,7 +502,7 @@ class ConsoleDebugger : public QDialog
 		void setBookmarkSelectedAddress( int addr );
 		int  getBookmarkSelectedAddress(void){ return selBmAddrVal; };
 		void edit_BM_name( int addr );
-		void queueUpdate(void);
+		void queueUpdate(enum QAsmView::UpdateType type);
 
 		QLabel    *asmLineSelLbl;
 
@@ -530,7 +595,9 @@ class ConsoleDebugger : public QDialog
 		ColorMenuItem *pcColorAct;
 
 		int   selBmAddrVal;
-		bool  windowUpdateReq;
+		enum QAsmView::UpdateType windowUpdateReq;
+
+		bool  startedTraceLogger;
 
 	private:
 		void setRegsFromEntry(void);
@@ -543,6 +610,10 @@ class ConsoleDebugger : public QDialog
 		void buildBmListDisplay(void);
 		void loadDisplayViews(void);
 		void saveDisplayViews(void);
+		void loadDisplayViews( QSettings &settings, const QString &prefix, bool restoreGeom );
+		void saveDisplayViews( QSettings &settings, const QString &prefix, bool saveGeom );
+		void clearDisplayTabs(void);
+		bool frameInDisplayTabs( QWidget *frame );
 
 		QMenuBar *buildMenuBar(void);
 		QToolBar *buildToolBar(void);
@@ -557,6 +628,7 @@ class ConsoleDebugger : public QDialog
 		void asmViewCtxMenuRunToCursor(void);
 		void moveTab( QWidget *w, int row, int column);
 	private slots:
+		void ld65ImportDebug(void);
 		void updatePeriodic(void);
 		void hbarChanged(int value);
 		void vbarChanged(int value);
@@ -582,6 +654,7 @@ class ConsoleDebugger : public QDialog
 		void resizeToMinimumSizeHint(void);
 		void resetCountersCB (void);
 		void reloadSymbolsCB(void);
+		void saveSymbolsCB(void);
 		void displayByteCodesCB(bool value);
 		void displayTraceDataCB(bool value);
 		void displayROMoffsetCB(bool value);
@@ -589,6 +662,7 @@ class ConsoleDebugger : public QDialog
 		void registerNameEnableCB(bool value);
 		void autoOpenDebugCB( bool value );
 		void debFileAutoLoadCB( bool value );
+		void autoStartTraceLoggerOnOpen(bool value);
 		void breakOnBadOpcodeCB(bool value);
 		void breakOnNewCodeCB(bool value);
 		void breakOnNewDataCB(bool value);
@@ -622,6 +696,6 @@ void saveGameDebugBreakpoints( bool force = false );
 void loadGameDebugBreakpoints(void);
 void debuggerClearAllBreakpoints(void);
 void debuggerClearAllBookmarks(void);
-void updateAllDebuggerWindows(void);
+void updateAllDebuggerWindows(enum QAsmView::UpdateType type);
 
 extern debuggerBookmarkManager_t dbgBmMgr;

@@ -41,6 +41,7 @@
 #include "../../fceu.h"
 #include "../../cheat.h"
 #include "../../debug.h"
+#include "utils/StringUtils.h"
 
 #include "Qt/main.h"
 #include "Qt/dface.h"
@@ -51,6 +52,7 @@
 #include "Qt/RamWatch.h"
 #include "Qt/CheatsConf.h"
 #include "Qt/ConsoleUtilities.h"
+#include "Qt/WindowLayoutManager.h"
 
 ramWatchList_t ramWatchList;
 static RamWatchDialog_t *ramWatchMainWin = NULL;
@@ -67,7 +69,7 @@ void openRamWatchWindow( QWidget *parent, int force )
 }
 //----------------------------------------------------------------------------
 RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
-	: QDialog( parent, Qt::Window )
+	: QDialog( fceuToolWindowParent(parent), Qt::Window )
 {
 	QSettings settings;
 	QMenuBar *menuBar;
@@ -163,7 +165,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> New Watch
 	menuAct = new QAction(tr("&New Watch"), this);
-	menuAct->setShortcut( QKeySequence(tr("N")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("N")) );
 	menuAct->setStatusTip(tr("New Watch"));
 	connect(menuAct, SIGNAL(triggered()), this, SLOT(newWatchClicked(void)) );
 	
@@ -171,7 +173,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> Edit Watch
 	menuAct = new QAction(tr("&Edit Watch"), this);
-	menuAct->setShortcut( QKeySequence(tr("E")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("E")) );
 	menuAct->setStatusTip(tr("Edit Watch"));
 	connect(menuAct, SIGNAL(triggered()), this, SLOT(editWatchClicked(void)) );
 	
@@ -179,7 +181,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> Remove Watch
 	menuAct = new QAction(tr("&Remove Watch"), this);
-	menuAct->setShortcut( QKeySequence(tr("R")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("R")) );
 	menuAct->setStatusTip(tr("Remove Watch"));
 	connect(menuAct, SIGNAL(triggered()), this, SLOT(removeWatchClicked(void)) );
 	
@@ -187,7 +189,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> Duplicate Watch
 	menuAct = new QAction(tr("Duplic&ate Watch"), this);
-	menuAct->setShortcut( QKeySequence(tr("A")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("A")) );
 	menuAct->setStatusTip(tr("Duplicate Watch"));
 	connect(menuAct, SIGNAL(triggered()), this, SLOT(dupWatchClicked(void)) );
 	
@@ -195,7 +197,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> Add Separator
 	menuAct = new QAction(tr("Add &Separator"), this);
-	menuAct->setShortcut( QKeySequence(tr("S")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("S")) );
 	menuAct->setStatusTip(tr("Add Separator"));
 	//connect(menuAct, SIGNAL(triggered()), this, SLOT(newListCB(void)) );
 	
@@ -205,7 +207,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> Move Up
 	menuAct = new QAction(tr("Move &Up"), this);
-	menuAct->setShortcut( QKeySequence(tr("U")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("U")) );
 	menuAct->setStatusTip(tr("Move Up"));
 	connect(menuAct, SIGNAL(triggered()), this, SLOT(moveWatchUpClicked(void)) );
 	
@@ -213,7 +215,7 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	// Watch -> Move Down
 	menuAct = new QAction(tr("Move &Down"), this);
-	menuAct->setShortcut( QKeySequence(tr("D")) );
+	menuAct->setShortcut( QKeySequence(QStringLiteral("D")) );
 	menuAct->setStatusTip(tr("Move Down"));
 	connect(menuAct, SIGNAL(triggered()), this, SLOT(moveWatchDownClicked(void)) );
 	
@@ -306,12 +308,21 @@ RamWatchDialog_t::RamWatchDialog_t(QWidget *parent)
 
 	updateTimer->start( 100 ); // 10hz
 
-	restoreGeometry(settings.value("ramWatch/geometry").toByteArray());
+	WindowLayoutManager *layoutMgr = WindowLayoutManager::instance();
+
+	layoutMgr->registerWindow( this, "RamWatch" );
+
+	if ( !layoutMgr->restorePendingLayout( this ) )
+	{
+		restoreGeometry(settings.value("ramWatch/geometry").toByteArray());
+	}
 }
 //----------------------------------------------------------------------------
 RamWatchDialog_t::~RamWatchDialog_t(void)
 {
 	QSettings settings;
+
+	WindowLayoutManager::instance()->unregisterWindow( this );
 
 	updateTimer->stop();
 
@@ -375,7 +386,8 @@ void RamWatchDialog_t::updateRamWatchDisplay(void)
 	int idx=0;
 	QTreeWidgetItem *item;
 	std::list < ramWatch_t * >::iterator it;
-	char addrStr[32], valStr1[16], valStr2[16];
+	FCEU::FixedString<32> addrStr;
+	FCEU::FixedString<16> valStr1, valStr2;
 	ramWatch_t *rw;
 
 	for (it = ramWatchList.ls.begin (); it != ramWatchList.ls.end (); it++)
@@ -397,17 +409,17 @@ void RamWatchDialog_t::updateRamWatchDisplay(void)
 		}
 		if ( rw->isSep || (rw->addr < 0) )
 		{
-			strcpy (addrStr, "--------");
+			addrStr = "--------";
 		}
 		else
 		{
 			if ( rw->size > 1 )
 			{
-				sprintf (addrStr, "$%04X-$%04X", rw->addr, rw->addr + rw->size - 1);
+				addrStr.sprintf("$%04X-$%04X", rw->addr, rw->addr + rw->size - 1);
 			}
 			else
 			{
-				sprintf (addrStr, "$%04X", rw->addr);
+				addrStr.sprintf("$%04X", rw->addr);
 			}
 		}
 
@@ -415,8 +427,7 @@ void RamWatchDialog_t::updateRamWatchDisplay(void)
 
 		if ( rw->isSep || (rw->addr < 0) )
 		{
-			strcpy( valStr1, "--------");
-			strcpy( valStr2, "--------");
+			valStr1 = valStr2 = "--------";
 		}
 		else
 		{
@@ -424,37 +435,37 @@ void RamWatchDialog_t::updateRamWatchDisplay(void)
 		   {
 		   	if (rw->type == 's')
 		   	{
-		   		sprintf (valStr1, "%i", rw->val.i32);
+		   		valStr1.sprintf("%i", rw->val.i32);
 		   	}
 		   	else
 		   	{
-		   		sprintf (valStr1, "%u", rw->val.u32);
+		   		valStr1.sprintf("%u", rw->val.u32);
 		   	}
-		   	sprintf (valStr2, "0x%08X", rw->val.u32);
+		   	valStr2.sprintf("0x%08X", rw->val.u32);
 		   }
 		   else if (rw->size == 2)
 		   {
 		   	if (rw->type == 's')
 		   	{
-		   		sprintf (valStr1, "%6i", rw->val.i16);
+		   		valStr1.sprintf("%6i", rw->val.i16);
 		   	}
 		   	else
 		   	{
-		   		sprintf (valStr1, "%6u", rw->val.u16);
+		   		valStr1.sprintf("%6u", rw->val.u16);
 		   	}
-		   	sprintf (valStr2, "0x%04X", rw->val.u16);
+		   	valStr2.sprintf("0x%04X", rw->val.u16);
 		   }
 		   else
 		   {
 		   	if (rw->type == 's')
 		   	{
-		   		sprintf (valStr1, "%6i", rw->val.i8);
+		   		valStr1.sprintf("%6i", rw->val.i8);
 		   	}
 		   	else
 		   	{
-		   		sprintf (valStr1, "%6u", rw->val.u8);
+		   		valStr1.sprintf("%6u", rw->val.u8);
 		   	}
-		   	sprintf (valStr2, "0x%02X", rw->val.u8);
+		   	valStr2.sprintf("0x%02X", rw->val.u8);
 		   }
 		}
 
@@ -494,9 +505,9 @@ void RamWatchDialog_t::updateRamWatchDisplay(void)
 		else
 		{
 			item->setFirstColumnSpanned(false);
-			item->setText( 0, tr(addrStr) );
-			item->setText( 1, tr(valStr1) );
-			item->setText( 2, tr(valStr2) );
+			item->setText( 0, tr(addrStr.c_str()) );
+			item->setText( 1, tr(valStr1.c_str()) );
+			item->setText( 2, tr(valStr2.c_str()) );
 			item->setText( 3, tr(rw->name.c_str())  );
 		}
    
@@ -544,15 +555,15 @@ void RamWatchDialog_t::openListCB(void)
 
 	if ( romFile != NULL )
 	{
-		char dir[512], base[256];
+		std::string dir, base;
 
-		parseFilepath( romFile, dir, base );
+		parseFilepath( romFile, &dir, &base );
 
-		strcat( base, ".wch");
+		base.append(".wch");
 
-		dialog.setDirectory( tr(dir) );
+		dialog.setDirectory( tr(dir.c_str()) );
 
-		dialog.selectFile( tr(base) );
+		dialog.selectFile( tr(base.c_str()) );
 	}
 
 	// Check config option to use native file dialog or not
@@ -577,9 +588,9 @@ void RamWatchDialog_t::openListCB(void)
    {
       return;
    }
-	//qDebug() << "selected file path : " << filename.toUtf8();
+	//qDebug() << "selected file path : " << filename.toLocal8Bit();
 
-	loadWatchFile ( filename.toStdString().c_str() );
+	loadWatchFile ( filename.toLocal8Bit().constData() );
 
    return;
 }
@@ -598,21 +609,21 @@ void RamWatchDialog_t::appendListCB(void)
 	dialog.setViewMode(QFileDialog::List);
 	dialog.setFilter( QDir::AllEntries | QDir::AllDirs | QDir::Hidden );
 	dialog.setLabelText( QFileDialog::Accept, tr("Load") );
-	dialog.setDefaultSuffix( tr(".wch") );
+	dialog.setDefaultSuffix( QStringLiteral(".wch") );
 
 	romFile = getRomFile();
 
 	if ( romFile != NULL )
 	{
-		char dir[512], base[256];
+		std::string dir, base;
 
-		parseFilepath( romFile, dir, base );
+		parseFilepath( romFile, &dir, &base );
 
-		strcat( base, ".wch");
+		base.append(".wch");
 
-		dialog.setDirectory( tr(dir) );
+		dialog.setDirectory( tr(dir.c_str()) );
 
-		dialog.selectFile( tr(base) );
+		dialog.selectFile( tr(base.c_str()) );
 	}
 
 	// Check config option to use native file dialog or not
@@ -637,9 +648,9 @@ void RamWatchDialog_t::appendListCB(void)
    {
       return;
    }
-	//qDebug() << "selected file path : " << filename.toUtf8();
+	//qDebug() << "selected file path : " << filename.toLocal8Bit();
 
-	loadWatchFile( filename.toStdString().c_str(), 1 );
+	loadWatchFile( filename.toLocal8Bit().constData(), 1 );
 }
 //----------------------------------------------------------------------------
 void RamWatchDialog_t::saveListCB(void)
@@ -651,11 +662,7 @@ void RamWatchDialog_t::saveListCB(void)
 
 	if ( saveFileName.size() > 0 )
 	{
-		char file[512];
-
-		strcpy( file, saveFileName.c_str() );
-
-		saveWatchFile( file );
+		saveWatchFile( saveFileName.c_str() );
 	}
 	else
 	{
@@ -681,21 +688,21 @@ void RamWatchDialog_t::saveListAs(void)
 	dialog.setViewMode(QFileDialog::List);
 	dialog.setFilter( QDir::AllEntries | QDir::AllDirs | QDir::Hidden );
 	dialog.setLabelText( QFileDialog::Accept, tr("Save") );
-	dialog.setDefaultSuffix( tr(".wch") );
+	dialog.setDefaultSuffix( QStringLiteral(".wch") );
 
 	romFile = getRomFile();
 
 	if ( romFile != NULL )
 	{
-		char dir[512], base[256];
+		std::string dir, base;
 
-		parseFilepath( romFile, dir, base );
+		parseFilepath( romFile, &dir, &base );
 
-		strcat( base, ".wch");
+		base.append(".wch");
 
-		dialog.setDirectory( tr(dir) );
+		dialog.setDirectory( tr(dir.c_str()) );
 
-		dialog.selectFile( tr(base) );
+		dialog.selectFile( tr(base.c_str()) );
 	}
 
 	// Check config option to use native file dialog or not
@@ -720,9 +727,9 @@ void RamWatchDialog_t::saveListAs(void)
    {
       return;
    }
-	//qDebug() << "selected file path : " << filename.toUtf8();
+	//qDebug() << "selected file path : " << filename.toLocal8Bit();
 
-	saveWatchFile( filename.toStdString().c_str() );
+	saveWatchFile( filename.toLocal8Bit().constData() );
 }
 //----------------------------------------------------------------------------
 void ramWatch_t::updateMem (void)
@@ -845,7 +852,7 @@ void RamWatchDialog_t::openWatchEditWindow( ramWatch_t *rw, int mode)
 	okButton->setDefault(true);
 
 	connect(     okButton, SIGNAL(clicked(void)), &dialog, SLOT(accept(void)) );
-   connect( cancelButton, SIGNAL(clicked(void)), &dialog, SLOT(reject(void)) );
+	connect( cancelButton, SIGNAL(clicked(void)), &dialog, SLOT(reject(void)) );
 
 	if ( rw != NULL )
 	{
@@ -855,7 +862,7 @@ void RamWatchDialog_t::openWatchEditWindow( ramWatch_t *rw, int mode)
 
 		if ( (rw->addr >= 0) && !rw->isSep )
 		{
-			sprintf( stmp, "%04X", rw->addr );
+			snprintf( stmp, sizeof(stmp), "%04X", rw->addr );
 			addrEntry->setText( tr(stmp) );
 		}
 		else
@@ -875,8 +882,8 @@ void RamWatchDialog_t::openWatchEditWindow( ramWatch_t *rw, int mode)
 		}
 		else
 		{
-	   	signedTypeBtn->setChecked( rw->type == 's' );
-	   	unsignedTypeBtn->setChecked( rw->type != 's' );
+			signedTypeBtn->setChecked( rw->type == 's' );
+			unsignedTypeBtn->setChecked( rw->type != 's' );
 			dataSize1Btn->setChecked( rw->size == 1 );
 			dataSize2Btn->setChecked( rw->size == 2 );
 			dataSize4Btn->setChecked( rw->size == 4 );
@@ -884,8 +891,8 @@ void RamWatchDialog_t::openWatchEditWindow( ramWatch_t *rw, int mode)
 	}
 	else
 	{
-	   signedTypeBtn->setChecked( true );
-	   unsignedTypeBtn->setChecked( false );
+		signedTypeBtn->setChecked( true );
+		unsignedTypeBtn->setChecked( false );
 		dataSize1Btn->setChecked( true );
 		dataSize2Btn->setChecked( false );
 		dataSize4Btn->setChecked( false );
@@ -897,7 +904,7 @@ void RamWatchDialog_t::openWatchEditWindow( ramWatch_t *rw, int mode)
 	{
 		int addr = -1, size = 1;
 
-		addr = ::strtol( addrEntry->text().toStdString().c_str(), NULL, 16 );
+		addr = ::strtol( addrEntry->text().toLocal8Bit().constData(), NULL, 16 );
 
 		if ( dataSize4Btn->isChecked() )
 		{
@@ -914,12 +921,12 @@ void RamWatchDialog_t::openWatchEditWindow( ramWatch_t *rw, int mode)
 
 		if ( (rw == NULL) || mode )
 		{
-			ramWatchList.add_entry( notesEntry->text().toStdString().c_str(), 
-				addr, unsignedTypeBtn->isChecked(), size, isSep);
+			ramWatchList.add_entry( notesEntry->text().toLocal8Bit().constData(),
+				addr, unsignedTypeBtn->isChecked() ? 'u' : 's', size, isSep);
 		}
 		else 
 		{
-			rw->name  = notesEntry->text().toStdString();
+			rw->name  = notesEntry->text().toLocal8Bit().constData();
 			rw->type  = unsignedTypeBtn->isChecked() ? 'u' : 's';
 			rw->addr  = addr;
 			rw->size  = size;

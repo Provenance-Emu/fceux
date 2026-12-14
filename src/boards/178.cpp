@@ -27,7 +27,7 @@
 static uint8 reg[4];
 
 static uint8 *WRAM = NULL;
-static uint32 WRAMSIZE;
+static uint32 WRAMSIZE=0;
 
 // Tennis with VR sensor, very simple behaviour
 extern void GetMouseData(uint32 (&md)[3]);
@@ -152,9 +152,7 @@ static void M178SndClk(int a) {
 	SensorDelay += a;
 	if(SensorDelay > 0x32768) {
 		SensorDelay -= 32768;
-#if 0 // Provenance
 		GetMouseData (MouseData);
-#endif
 		lastclick = click;
 		click = MouseData[2] & 1;	// to prevent from continuos IRQ trigger if button is held.
 									// actual circuit is just a D-C-R edge detector for IR-sensor
@@ -194,8 +192,7 @@ void Mapper178_Init(CartInfo *info) {
 	WRAM = (uint8*)FCEU_gmalloc(WRAMSIZE);
 	SetupCartPRGMapping(0x10, WRAM, WRAMSIZE, 1);
 	if (info->battery) {
-		info->SaveGame[0] = WRAM;
-		info->SaveGameLen[0] = WRAMSIZE;
+		info->addSaveGameBuf( WRAM, WRAMSIZE );
 	}
 	AddExState(WRAM, WRAMSIZE, 0, "WRAM");
 

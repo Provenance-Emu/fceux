@@ -23,14 +23,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
-#include <unzip.h>
 
 #ifdef _S9XLUA_H
 #include <lua.h>
 #endif
 
 #ifdef _USE_X264
+#include <cstdint>
 #include "x264.h"
+#endif
+
+#ifdef _USE_LIBARCHIVE
+#include <archive.h>
 #endif
 
 #ifdef _USE_LIBAV
@@ -53,6 +57,9 @@ extern "C"
 #include <QDesktopServices>
 #include "Qt/sdl.h"
 #include "Qt/AboutWindow.h"
+#ifdef FCEUX_HAS_RETRO_ACHIEVEMENTS
+#include "Qt/RetroAchievements/RetroAchievements.h"
+#endif
 #include "Qt/fceux_git_info.h"
 #include "../../version.h"
 #include "../../fceu.h"
@@ -62,13 +69,14 @@ static const char *Authors[] = {
 	"\t mjbudd77",
 	"\t Lukas Sabota //punkrockguy318", "\t Soules", "\t Bryan Cain", "\t radsaq",
 		"\t Shinydoofy",
+	"\nQt GUI written by mjbudd77\n",
 	"FceuX 2.0 Developers:",
 	"\t SP", "\t zeromus", "\t adelikat", "\t caH4e3", "\t qfox",
 	"\t Luke Gustafson", "\t _mz", "\t UncombedCoconut", "\t DwEdit", "\t AnS",
 		"\t rainwarrior", "\t feos",
 	"Pre 2.0 Guys:",
 	"\t Bero", "\t Xodnizel", "\t Aaron Oneal", "\t Joe Nahmias",
-	"\t Paul Kuliniewicz", "\t Quietust", "\t Ben Parnell",
+	"\t Paul Kuliniewicz", "\t Quietust",
 		"\t Parasyte &amp; bbitmaster",
 	"\t blip & nitsuja",
 	"Included components:",
@@ -124,7 +132,7 @@ AboutWindow::AboutWindow(QWidget *parent)
 
 	mainLayout->addLayout( hbox1 );
 
-	sprintf( stmp, "git URL: %s", fceu_get_git_url() );
+	snprintf( stmp, sizeof(stmp), "git URL: %s", fceu_get_git_url() );
 
 	hbox1 = new QHBoxLayout();
 	lbl = new QLabel( tr(stmp) );
@@ -134,7 +142,7 @@ AboutWindow::AboutWindow(QWidget *parent)
 
 	mainLayout->addLayout( hbox1 );
 
-	sprintf( stmp, "git Revision: %s", fceu_get_git_rev() );
+	snprintf( stmp, sizeof(stmp), "git Revision: %s", fceu_get_git_rev() );
 
 	hbox1 = new QHBoxLayout();
 	lbl = new QLabel( tr(stmp) );
@@ -146,7 +154,7 @@ AboutWindow::AboutWindow(QWidget *parent)
 
 	hbox1 = new QHBoxLayout();
 	lbl = new QLabel();
-	lbl->setText("<a href=\"http://fceux.com\">Website</a>");
+	lbl->setText("<a href=\"https://fceux.com\">Website</a>");
 	lbl->setTextInteractionFlags(Qt::TextBrowserInteraction);
 	lbl->setOpenExternalLinks(true);
 
@@ -164,7 +172,7 @@ AboutWindow::AboutWindow(QWidget *parent)
 	mainLayout->addLayout( hbox1 );
 
 	hbox1 = new QHBoxLayout();
-	lbl = new QLabel( tr("© 2020 FceuX Development Team") );
+	lbl = new QLabel( tr("© 2026 FceuX Development Team") );
 
 	hbox1->addWidget( lbl );
 	hbox1->setAlignment( Qt::AlignCenter );
@@ -185,44 +193,66 @@ AboutWindow::AboutWindow(QWidget *parent)
 
 	credits->insertPlainText( "\nOpen Source Dependencies:\n" );
 
-	sprintf( stmp, "	Compiled with Qt version %d.%d.%d\n", QT_VERSION_MAJOR, QT_VERSION_MINOR, QT_VERSION_PATCH );
+	snprintf( stmp, sizeof(stmp), "	Compiled with Qt version %d.%d.%d\n", QT_VERSION_MAJOR, QT_VERSION_MINOR, QT_VERSION_PATCH );
 	credits->insertPlainText( stmp );
 
-	sprintf( stmp, "	Compiled with SDL version %d.%d.%d\n", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL );
+	snprintf( stmp, sizeof(stmp), "	Compiled with SDL version %d.%d.%d\n", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL );
 	credits->insertPlainText( stmp );
 
 	SDL_version v; 
 	SDL_GetVersion(&v);
-	sprintf( stmp, "	Linked with SDL version %d.%d.%d\n", v.major, v.minor, v.patch);
+	snprintf( stmp, sizeof(stmp), "	Linked with SDL version %d.%d.%d\n", v.major, v.minor, v.patch);
 	credits->insertPlainText( stmp );
 
 #ifdef ZLIB_VERSION
-	sprintf( stmp, "	Compiled with zlib %s\n", ZLIB_VERSION );
+	snprintf( stmp, sizeof(stmp), "	Compiled with zlib %s\n", ZLIB_VERSION );
 	credits->insertPlainText( stmp );
+#endif
+#ifdef _USE_LIBARCHIVE
+	snprintf( stmp, sizeof(stmp), "	Compiled with libarchive %s\n", ARCHIVE_VERSION_ONLY_STRING );
+	credits->insertPlainText( stmp );
+	const char *libArcName[]    = { "zlib", "liblzma", "bzlib", "liblz4", "libzstd", nullptr };
+	const char *libArcVersion[] = { archive_zlib_version(), archive_liblzma_version(), 
+		archive_bzlib_version(), archive_liblz4_version(), archive_libzstd_version(), nullptr };
+	i=0;
+	while (libArcName[i])
+	{
+		if (libArcVersion[i])
+		{
+			snprintf( stmp, sizeof(stmp), "		%s %s\n", libArcName[i], libArcVersion[i]);
+			credits->insertPlainText( stmp );
+		}
+		i++;
+	}
 #endif
 
 #ifdef _S9XLUA_H
-	sprintf( stmp, "	Compiled with %s\n", LUA_RELEASE );
+	snprintf( stmp, sizeof(stmp), "	Compiled with %s\n", LUA_RELEASE );
 	credits->insertPlainText( stmp );
 #endif
 
 #ifdef _USE_LIBAV
-	sprintf( stmp, "	Compiled with ffmpeg libraries:\n");
+	snprintf( stmp, sizeof(stmp), "	Compiled with ffmpeg libraries:\n");
 	credits->insertPlainText( stmp );
-	sprintf( stmp, "		libavutil    %i.%i.%i\n", LIBAVUTIL_VERSION_MAJOR, LIBAVUTIL_VERSION_MINOR, LIBAVUTIL_VERSION_MICRO);
+	snprintf( stmp, sizeof(stmp), "		libavutil    %i.%i.%i\n", LIBAVUTIL_VERSION_MAJOR, LIBAVUTIL_VERSION_MINOR, LIBAVUTIL_VERSION_MICRO);
 	credits->insertPlainText( stmp );
-	sprintf( stmp, "		libavformat  %i.%i.%i\n", LIBAVFORMAT_VERSION_MAJOR, LIBAVFORMAT_VERSION_MINOR, LIBAVFORMAT_VERSION_MICRO);
+	snprintf( stmp, sizeof(stmp), "		libavformat  %i.%i.%i\n", LIBAVFORMAT_VERSION_MAJOR, LIBAVFORMAT_VERSION_MINOR, LIBAVFORMAT_VERSION_MICRO);
 	credits->insertPlainText( stmp );
-	sprintf( stmp, "		libavcodec   %i.%i.%i\n", LIBAVCODEC_VERSION_MAJOR, LIBAVCODEC_VERSION_MINOR, LIBAVCODEC_VERSION_MICRO);
+	snprintf( stmp, sizeof(stmp), "		libavcodec   %i.%i.%i\n", LIBAVCODEC_VERSION_MAJOR, LIBAVCODEC_VERSION_MINOR, LIBAVCODEC_VERSION_MICRO);
 	credits->insertPlainText( stmp );
-	sprintf( stmp, "		libswscale   %i.%i.%i\n", LIBSWSCALE_VERSION_MAJOR, LIBSWSCALE_VERSION_MINOR, LIBSWSCALE_VERSION_MICRO);
+	snprintf( stmp, sizeof(stmp), "		libswscale   %i.%i.%i\n", LIBSWSCALE_VERSION_MAJOR, LIBSWSCALE_VERSION_MINOR, LIBSWSCALE_VERSION_MICRO);
 	credits->insertPlainText( stmp );
-	sprintf( stmp, "		libswresample  %i.%i.%i\n", LIBSWRESAMPLE_VERSION_MAJOR, LIBSWRESAMPLE_VERSION_MINOR, LIBSWRESAMPLE_VERSION_MICRO);
+	snprintf( stmp, sizeof(stmp), "		libswresample  %i.%i.%i\n", LIBSWRESAMPLE_VERSION_MAJOR, LIBSWRESAMPLE_VERSION_MINOR, LIBSWRESAMPLE_VERSION_MICRO);
 	credits->insertPlainText( stmp );
 #endif
 
 #ifdef _USE_X264
-	sprintf( stmp, "	Compiled with x264 version %s\n", X264_POINTVER );
+	snprintf( stmp, sizeof(stmp), "	Compiled with x264 version %s\n", X264_POINTVER );
+	credits->insertPlainText( stmp );
+#endif
+
+#ifdef FCEUX_HAS_RETRO_ACHIEVEMENTS
+	snprintf( stmp, sizeof(stmp), "	Compiled with rcheevos version %s\n", RetroAchievements::libraryVersion() );
 	credits->insertPlainText( stmp );
 #endif
 
@@ -253,7 +283,7 @@ AboutWindow::~AboutWindow(void)
 //----------------------------------------------------------------------------
 void AboutWindow::closeEvent(QCloseEvent *event)
 {
-	printf("About Window Close Event\n");
+	//printf("About Window Close Event\n");
 	done(0);
 	deleteLater();
 	event->accept();

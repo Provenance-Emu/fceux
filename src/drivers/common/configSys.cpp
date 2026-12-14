@@ -11,6 +11,15 @@
 #include "../../types.h"
 #include "configSys.h"
 
+#ifdef __QT_DRIVER__
+#include <QFile>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <sstream>
+#include "../../driver.h"
+#endif
+
 std::string cfgFile = "fceux.cfg";
 /**
  * Add a given option.  The option is specified as a short command
@@ -360,6 +369,26 @@ Config::setOption(const std::string &name,
  */
 int
 Config::setOption(const std::string &name,
+                  const char *value)
+{
+    std::map<std::string, std::string>::iterator opt_i;
+
+    // confirm that the option exists
+    opt_i = _strOptMap.find(name);
+    if(opt_i == _strOptMap.end()) {
+        return -1;
+    }
+
+    // set the option
+    opt_i->second = value;
+    return 0;
+}
+
+/**
+ * Sets the specified option to the given string value.
+ */
+int
+Config::setOption(const std::string &name,
                   const std::string &value)
 {
     std::map<std::string, std::string>::iterator opt_i;
@@ -374,6 +403,28 @@ Config::setOption(const std::string &name,
     opt_i->second = value;
     return 0;
 }
+
+#ifdef __QT_DRIVER__
+/**
+ * Sets the specified option to the given string value.
+ */
+int
+Config::setOption(const std::string &name,
+                  const QString &value)
+{
+    std::map<std::string, std::string>::iterator opt_i;
+
+    // confirm that the option exists
+    opt_i = _strOptMap.find(name);
+    if(opt_i == _strOptMap.end()) {
+        return -1;
+    }
+
+    // set the option
+    opt_i->second = value.toLocal8Bit().constData();
+    return 0;
+}
+#endif
 
 /**
  * Sets the specified option to the given function.
@@ -412,6 +463,25 @@ Config::getOption(const std::string &name,
     (*value) = opt_i->second;
     return 0;
 }
+
+#ifdef __QT_DRIVER__
+int
+Config::getOption(const std::string &name,
+                  QString *value) const
+{
+    std::map<std::string, std::string>::const_iterator opt_i;
+
+    // confirm that the option exists
+    opt_i = _strOptMap.find(name);
+    if(opt_i == _strOptMap.end()) {
+        return -1;
+    }
+
+    // get the option
+    (*value) = QString::fromStdString(opt_i->second);
+    return 0;
+}
+#endif
 
 int
 Config::getOption(const std::string &name,
@@ -632,17 +702,23 @@ int
 Config::_load()
 {
 	std::string configFile = _dir + "/" + cfgFile;
-	bool success = Config::_loadFile(configFile.c_str())!=0;
-
-	return success;
+#ifdef __QT_DRIVER__
+	return Config::_loadFile(configFile.c_str());
+#else
+	return Config::_loadFile(configFile.c_str()) != 0;
+#endif
 }	
 
 // load and parse a given configuration file
 int
 Config::_loadFile(const char* fname)
 {
-	signed int pos, eqPos;
+	size_t pos=0, eqPos=0;
+#ifdef __QT_DRIVER__
+	std::stringstream config;
+#else
 	std::fstream config;
+#endif
 	std::map<std::string, int>::iterator int_i;
 	std::map<std::string, double>::iterator dbl_i;
 	std::map<std::string, std::string>::iterator str_i;
@@ -656,22 +732,42 @@ Config::_loadFile(const char* fname)
 		configFile = fname;
 	}
 	std::string line, name, value;
-	char buf[1024];
+	char buf[4096];
 
 	// set the exception handling to catch i/o errors
 	config.exceptions(std::fstream::badbit);
 
 	try {
+#ifdef __QT_DRIVER__
+		QFile file(QString::fromUtf8(configFile.c_str()));
+		if (!file.exists())
+			return 0;
+		if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+			std::cerr << "Cannot read configuration " << configFile << ": "
+			          << file.errorString().toStdString() << std::endl;
+			return -1;
+		}
+		const QByteArray data = file.readAll();
+		if (file.error() != QFileDevice::NoError) {
+			std::cerr << "Cannot read configuration " << configFile << ": "
+			          << file.errorString().toStdString() << std::endl;
+			return -1;
+		}
+		config.str(std::string(data.constData(), data.size()));
+		FCEUD_Message(QString("Loading configuration file: %1\n")
+			.arg(QDir::toNativeSeparators(QFileInfo(file).absoluteFilePath())).toUtf8().constData());
+#else
 		// open the file for reading (create if it doesn't exist)
 		config.open(configFile.c_str(), std::ios::in | std::ios::out);
 		if(!config.is_open()) {
 			// XXX file couldn't be opened?
 			return 0;
 			}
+#endif
 
 		while(!config.eof()) {
 			// read a line
-			config.getline(buf, 1024);
+			config.getline(buf, sizeof(buf));
 			line = buf;
 
 			// check line validity
@@ -703,7 +799,9 @@ Config::_loadFile(const char* fname)
 		}
 
 		// close the file
+#ifndef __QT_DRIVER__
 		config.close();
+#endif
 	} catch(std::fstream::failure &e) {
 		std::cerr << e.what() << std::endl;
 		return -1;
@@ -718,20 +816,26 @@ Config::_loadFile(const char* fname)
 int
 Config::save()
 {
+#ifdef __QT_DRIVER__
+	std::ostringstream config;
+#else
 	std::fstream config;
+#endif
 	std::map<std::string, int>::iterator int_i;
 	std::map<std::string, double>::iterator dbl_i;
 	std::map<std::string, std::string>::iterator str_i;
 	std::string configFile = _dir + "/" + cfgFile;
-	char buf[1024];
+	char buf[4096];
 
 	// set the exception handling to catch i/o errors
 	config.exceptions(std::ios::failbit | std::ios::badbit);
 
 	try
 	{
+#ifndef __QT_DRIVER__
 		// open the file, truncate and for write
 		config.open(configFile.c_str(), std::ios::out | std::ios::trunc);
+#endif
 
 		// write a warning
 		strcpy(buf, "# Auto-generated\n# SDL keysyms defined in /usr/include/SDL/SDL_keysym.h\n# getSDLKey can be found \
@@ -741,25 +845,37 @@ Config::save()
 		// write each configuration setting
 		for(int_i = _intOptMap.begin(); int_i != _intOptMap.end(); int_i++) 
 		{
-			snprintf(buf, 1024, "%s = %d\n",
+			snprintf(buf, sizeof(buf), "%s = %d\n",
 				int_i->first.c_str(), int_i->second);
 			config.write(buf, strlen(buf));
 		}
 		for(dbl_i = _dblOptMap.begin(); dbl_i != _dblOptMap.end(); dbl_i++) 
 		{
-			snprintf(buf, 1024, "%s = %f\n",
+			snprintf(buf, sizeof(buf), "%s = %f\n",
 				dbl_i->first.c_str(), dbl_i->second);
 			config.write(buf, strlen(buf));
 		}
 		for(str_i = _strOptMap.begin(); str_i != _strOptMap.end(); str_i++) 
 		{
-			snprintf(buf, 1024, "%s = %s\n",
+			snprintf(buf, sizeof(buf), "%s = %s\n",
 				str_i->first.c_str(), str_i->second.c_str());
 			config.write(buf, strlen(buf));
 		}
 
+#ifdef __QT_DRIVER__
+		const std::string data = config.str();
+		QSaveFile file(QString::fromUtf8(configFile.c_str()));
+		if (!file.open(QIODevice::WriteOnly | QIODevice::Text) ||
+		    file.write(data.data(), static_cast<qint64>(data.size())) != static_cast<qint64>(data.size()) ||
+		    !file.commit()) {
+			std::cerr << "Cannot save configuration " << configFile << ": "
+			          << file.errorString().toStdString() << std::endl;
+			return -1;
+		}
+#else
 		// close the file
 		config.close();
+#endif
 	} catch(std::fstream::failure &e)
 	{
 		std::cerr << e.what() << std::endl;
