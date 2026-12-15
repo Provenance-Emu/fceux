@@ -4,13 +4,13 @@ id
 pwd
 uname -a
 cat /etc/os-release
+env
 
 SCRIPT_DIR=$( cd $(dirname $BASH_SOURCE[0]); pwd );
 
 #echo $SCRIPT_DIR;
 
 gcc --version
-#python2 --version
 #python3 --version
 
 INSTALL_PREFIX=/tmp/fceux
@@ -19,6 +19,10 @@ echo '****************************************'
 echo "APPVEYOR_SSH_KEY=$APPVEYOR_SSH_KEY";
 echo "APPVEYOR_SSH_BLOCK=$APPVEYOR_SSH_BLOCK";
 echo '****************************************'
+
+if [ ! -z $FCEU_RELEASE_VERSION ]; then
+	APPVEYOR_CMAKE_FLAGS=" -DPUBLIC_RELEASE=1 ";
+fi
 
 echo '****************************************'
 echo '****************************************'
@@ -36,13 +40,7 @@ echo '****************************************'
 sudo apt-get --assume-yes  install lua5.1-dev
 pkg-config --cflags --libs  lua5.1
 
-# Install libSDL-1.2 and libSDL-2
-# libSDL-1.2 no long needed
-#echo '****************************************'
-#echo 'Install Dependency libsdl1.2-dev'
-#echo '****************************************'
-#sudo apt-get --assume-yes  install libsdl1.2-dev  
-#sdl-config --cflags --libs
+# Install libSDL-2
 echo '****************************************'
 echo 'Install Dependency libsdl2-dev'
 echo '****************************************'
@@ -56,27 +54,20 @@ echo '****************************************'
 sudo apt-get --assume-yes  install libminizip-dev
 pkg-config --cflags --libs  minizip
 
-# GTK+-2 is no longer needed
-#sudo apt-get install libgtk2.0-dev
-
-# GTK3 was retired in favor of cross platform QT
-## Install GTK+-3 
-#echo '****************************************'
-#echo 'Install Dependency libgtk-3-dev'
-#echo '****************************************'
-#sudo apt-get --assume-yes  install libgtk-3-dev
-#pkg-config --cflags --libs  gtk+-3.0
-#
-## Install GTK+-3 Sourceview
-#sudo apt-get --assume-yes  install libgtksourceview-3.0-dev
-#pkg-config --cflags --libs  gtksourceview-3.0
+# Install libarchive-dev
+echo '****************************************'
+echo 'Install Dependency libarchive-dev'
+echo '****************************************'
+sudo apt-get --assume-yes  install libarchive-dev
+pkg-config --cflags --libs  libarchive
 
 # Install QT5 
 echo '****************************************'
 echo 'Install Dependency Qt5'
 echo '****************************************'
-sudo apt-get --assume-yes  install qt5-default
-sudo apt-get --assume-yes  install qttools5-dev  # For Qt Help
+sudo apt-get --assume-yes  install qtbase5-dev
+sudo apt-get --assume-yes  install qt5-qmake
+sudo apt-get --assume-yes  install qttools5-dev  # For Qt UiTools
 
 # Install x264 
 echo '****************************************'
@@ -98,7 +89,7 @@ sudo apt-get --assume-yes  install libavcodec-dev
 sudo apt-get --assume-yes  install libavformat-dev
 sudo apt-get --assume-yes  install libavutil-dev
 sudo apt-get --assume-yes  install libswscale-dev
-sudo apt-get --assume-yes  install libavresample-dev
+sudo apt-get --assume-yes  install libswresample-dev
 
 # Install cppcheck
 echo '****************************************'
@@ -112,27 +103,18 @@ echo '**************************'
 mkdir -p $INSTALL_PREFIX/usr;
 
 echo "Num CPU: `nproc`";
-./scripts/unix_make_docs.sh;
 
 mkdir buildQT; cd buildQT;
 cmake  \
    -DCMAKE_BUILD_TYPE=Release  \
    -DCMAKE_INSTALL_PREFIX=/usr \
    -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON \
+   $APPVEYOR_CMAKE_FLAGS \
 	..
 make -j `nproc`
 make  install  DESTDIR=$INSTALL_PREFIX
 
 cd ..;
-#mkdir buildGTK; cd buildGTK;
-#cmake  \
-#   -DGTK=1 \
-#   -DCMAKE_BUILD_TYPE=Release  \
-#   -DCMAKE_INSTALL_PREFIX=/usr \
-#   -DCMAKE_VERBOSE_MAKEFILE:BOOL=ON \
-#	..
-#make -j `nproc`
-#make  install  DESTDIR=$INSTALL_PREFIX
 
 # Install Files
 #cd .. # cd out of build
@@ -166,16 +148,6 @@ else
    exit 1;
 fi
 
-#if [ -e $INSTALL_PREFIX/usr/bin/fceux-gtk ]; then
-#   echo '**************************************************************'
-#   echo 'Printing Shared Object Dependencies for fceux-gtk Executable'
-#   echo '**************************************************************'
-#   ldd  $INSTALL_PREFIX/usr/bin/fceux-gtk
-#else
-#   echo "Error: Executable Failed to build: $INSTALL_PREFIX/usr/bin/fceux-gtk";
-#   exit 1;
-#fi
-
 echo '**************************************************************'
 echo 'Printing To Be Packaged Files '
 echo '**************************************************************'
@@ -191,5 +163,13 @@ echo 'Testing Install of Package'
 echo '**************************************************************'
 sudo dpkg -i /tmp/fceux-*.deb
 
-echo 'Pushing Debian Package to Build Artifacts'
-appveyor PushArtifact /tmp/fceux-*.deb
+if [ ! -z $APPVEYOR ]; then
+	echo 'Pushing Debian Package to Build Artifacts'
+	if [ -z $FCEU_RELEASE_VERSION ]; then
+		cp /tmp/fceux-*.deb /tmp/fceux-ubuntu-x64.deb
+		appveyor PushArtifact /tmp/fceux-ubuntu-x64.deb
+		appveyor SetVariable  -Name  LINUX_ARTIFACT  -Value  fceux-ubuntu-x64.deb
+	else
+		appveyor PushArtifact /tmp/fceux-*.deb
+	fi
+fi

@@ -11,10 +11,33 @@
 #include <cstdio>
 #include <cstdlib>
 
-static char *aboutString = 0;
+static std::string aboutString;
 
 #ifndef FCEUX_BUILD_TIMESTAMP
 #define FCEUX_BUILD_TIMESTAMP  __TIME__ " " __DATE__
+#endif
+
+//#pragma message( "Compiling using C++ Std: " __FCEU_STRINGIZE(__cplusplus) )
+
+// __has_feature is supported by Clang and GCC 14+; the __SANITIZE_*__
+// macros cover older GCC versions (which have no UBSAN equivalent).
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define FCEU_ASAN_ACTIVE 1
+#endif
+#if __has_feature(thread_sanitizer)
+#define FCEU_TSAN_ACTIVE 1
+#endif
+#if __has_feature(undefined_behavior_sanitizer)
+#define FCEU_UBSAN_ACTIVE 1
+#endif
+#endif
+
+#if defined(__SANITIZE_ADDRESS__) && !defined(FCEU_ASAN_ACTIVE)
+#define FCEU_ASAN_ACTIVE 1
+#endif
+#if defined(__SANITIZE_THREAD__) && !defined(FCEU_TSAN_ACTIVE)
+#define FCEU_TSAN_ACTIVE 1
 #endif
 
 // returns a string suitable for use in an aboutbox
@@ -23,13 +46,13 @@ const char *FCEUI_GetAboutString(void)
 	const char *aboutTemplate =
 		FCEU_NAME_AND_VERSION "\n\n"
 		"Administrators:\n"
-		"zeromus, mjbudd77, feos\n"
+		"zeromus, feos\n"
 		"\n"
 		"Current Contributors:\n"
-		"CaH4e3, rainwarrior, owomomo, punkrockguy318\n"
+		"CaH4e3, rainwarrior, owomomo, punkrockguy318, Cluster\n"
 		"\n"
 		"Past Contributors:\n"
-		"xhainingx, gocha, AnS\n"
+		"xhainingx, gocha, AnS, mjbudd77\n"
 		"\n"
 		"FCEUX 2.0:\n"
 		"mz, nitsujrehtona, SP, Ugly Joe,\n"
@@ -52,17 +75,39 @@ const char *FCEUI_GetAboutString(void)
 		"of NES emulation. In Memoriam --\n"
 		"ugetab\n"
 		"\n"
-		"\n"
-		FCEUX_BUILD_TIMESTAMP "\n";
+		"Build Information:\n"
+#ifdef NDEBUG
+		"\tBuild type: Release\n"
+#else
+		"\tBuild type: Debug\n"
+#endif
+#ifdef FCEU_ASAN_ACTIVE
+		"\tAddressSanitizer (ASAN): enabled\n"
+#endif
+#ifdef FCEU_UBSAN_ACTIVE
+		"\tUndefinedBehaviorSanitizer (UBSAN): enabled\n"
+#endif
+#ifdef FCEU_TSAN_ACTIVE
+		"\tThreadSanitizer (TSAN): enabled\n"
+#endif
+		"\tBuild date: %s\n"
+		"\tCompiler: %s\n"
+		"\tC++ Language Standard: %li\n";
 
-	if (aboutString) return aboutString;
+	if (aboutString.size() > 0) return aboutString.c_str();
 
+	const char *buildDate = FCEUX_BUILD_TIMESTAMP;
 	const char *compilerString = FCEUD_GetCompilerString();
+	long cppStandard = __cplusplus;
 
-	//allocate the string and concatenate the template with the compiler string
-	if (!(aboutString = (char*)FCEU_dmalloc(strlen(aboutTemplate) + strlen(compilerString) + 1)))
-        return NULL;
+	int len = snprintf( nullptr, 0, aboutTemplate, buildDate, compilerString, cppStandard );
 
-	sprintf(aboutString,"%s%s",aboutTemplate,compilerString);
-	return aboutString;
+	if (len > 0)
+	{
+		aboutString.resize( len + 1 );
+		snprintf( &aboutString[0], aboutString.size(), aboutTemplate, buildDate, compilerString, cppStandard );
+		aboutString.resize( len );
+	}
+
+	return aboutString.c_str();
 }

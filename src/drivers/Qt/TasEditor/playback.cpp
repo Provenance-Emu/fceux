@@ -447,7 +447,7 @@ void PLAYBACK::redrawMarkerData()
 		strcpy(new_text, upperMarkerText);
 	}
 	char num[16];
-	sprintf( num, "%i", displayedMarkerNumber);
+	snprintf( num, sizeof(num), "%i", displayedMarkerNumber);
 	strcat(new_text, num);
 	strcat(new_text, " ");
 	tasWin->upperMarkerLabel->setText( QObject::tr(new_text) );
@@ -591,6 +591,11 @@ void PLAYBACK::setProgressbar(int a, int b)
 {
 	if ( tasWin )
 	{
+		// A zero range puts QProgressBar in busy (marquee) mode, avoid that
+		if ( b <= 0 )
+		{
+			b = 1;
+		}
 		tasWin->progBar->setRange(0,b);
 		tasWin->progBar->setValue(a);
 	}

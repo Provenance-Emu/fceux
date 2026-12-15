@@ -22,10 +22,13 @@
 //
 #include <stdio.h>
 #include <math.h>
+#include <atomic>
 
 #ifdef WIN32
 #include <windows.h>
+#include "../win/TraceFileWriter.h"
 #else
+#include <unistd.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -53,9 +56,13 @@
 #include "../../ines.h"
 #include "../../nsf.h"
 #include "../../movie.h"
+#include "../../profiler.h"
 
 #include "common/os_utils.h"
+#include "utils/StringBuilder.h"
 
+#include "Qt/NetPlay.h"
+#include "Qt/ConsoleDebugger.h"
 #include "Qt/ConsoleWindow.h"
 #include "Qt/ConsoleUtilities.h"
 #include "Qt/TraceLogger.h"
@@ -65,6 +72,7 @@
 #include "Qt/config.h"
 #include "Qt/SymbolicDebug.h"
 #include "Qt/fceuWrapper.h"
+#include "Qt/WindowLayoutManager.h"
 
 #define LOG_REGISTERS 0x00000001
 #define LOG_PROCESSOR_STATUS 0x00000002
@@ -111,8 +119,11 @@ static int recBufHead = 0;
 static int recBufNum = 0;
 static traceRecord_t *logBuf = NULL;
 static int logBufMax = 3000000;
-static int logBufHead = 0;
-static int logBufTail = 0;
+// logBufHead and logBufTail are atomic because they are shared use by both the emulation and disk logger threads.
+// Ensure that the compiler doesn't do any thread caching optimizations on them so that changes to these
+// variables are immediately visible by the other thread.
+static std::atomic<unsigned int> logBufHead = 0;
+static std::atomic<unsigned int> logBufTail = 0;
 static bool overrunWarningArmed = true;
 static TraceLoggerDialog_t *traceLogWindow = NULL;
 static void pushMsgToLogBuffer(const char *msg);
@@ -123,6 +134,7 @@ static HANDLE logFile = INVALID_HANDLE_VALUE;
 static int logFile = -1;
 #endif
 static std::string  logFilePath;
+static void* traceRegistrationHandle = nullptr;
 //----------------------------------------------------
 static void initLogOption( const char *name, int bitmask )
 {
@@ -141,7 +153,7 @@ static void initLogOption( const char *name, int bitmask )
 }
 //----------------------------------------------------
 TraceLoggerDialog_t::TraceLoggerDialog_t(QWidget *parent)
-	: QDialog(parent, Qt::Window)
+	: QDialog(fceuToolWindowParent(parent), Qt::Window)
 {
 	QSettings    settings;
 	QVBoxLayout *mainLayout;
@@ -227,14 +239,14 @@ TraceLoggerDialog_t::TraceLoggerDialog_t(QWidget *parent)
 	logLastLbl = new QLabel(tr("Log Last"));
 	logMaxLinesComboBox = new QComboBox();
 
-	logMaxLinesComboBox->addItem(tr("3,000,000"), 3000000);
-	logMaxLinesComboBox->addItem(tr("1,000,000"), 1000000);
-	logMaxLinesComboBox->addItem(tr("300,000"), 300000);
-	logMaxLinesComboBox->addItem(tr("100,000"), 100000);
-	logMaxLinesComboBox->addItem(tr("30,000"), 30000);
-	logMaxLinesComboBox->addItem(tr("10,000"), 10000);
-	logMaxLinesComboBox->addItem(tr("3,000"), 3000);
-	logMaxLinesComboBox->addItem(tr("1,000"), 1000);
+	logMaxLinesComboBox->addItem(QStringLiteral("3,000,000"), 3000000);
+	logMaxLinesComboBox->addItem(QStringLiteral("1,000,000"), 1000000);
+	logMaxLinesComboBox->addItem(QStringLiteral("300,000"), 300000);
+	logMaxLinesComboBox->addItem(QStringLiteral("100,000"), 100000);
+	logMaxLinesComboBox->addItem(QStringLiteral("30,000"), 30000);
+	logMaxLinesComboBox->addItem(QStringLiteral("10,000"), 10000);
+	logMaxLinesComboBox->addItem(QStringLiteral("3,000"), 3000);
+	logMaxLinesComboBox->addItem(QStringLiteral("1,000"), 1000);
 
 	for (int i = 0; i < logMaxLinesComboBox->count(); i++)
 	{
@@ -255,11 +267,11 @@ TraceLoggerDialog_t::TraceLoggerDialog_t(QWidget *parent)
 
 	g_config->getOption("SDL.TraceLogSaveToFile", &opt );
 	logFileCbox->setChecked( opt );
-	connect(logFileCbox, SIGNAL(stateChanged(int)), this, SLOT(logToFileStateChanged(int)));
+	connect(logFileCbox, SIGNAL(toggled(bool)), this, SLOT(logToFileStateChanged(bool)));
 
 	g_config->getOption("SDL.TraceLogPeriodicWindowUpdate", &opt );
 	autoUpdateCbox->setChecked( opt );
-	connect(autoUpdateCbox, SIGNAL(stateChanged(int)), this, SLOT(autoUpdateStateChanged(int)));
+	connect(autoUpdateCbox, SIGNAL(toggled(bool)), this, SLOT(autoUpdateStateChanged(bool)));
 
 	if (logging)
 	{
@@ -334,17 +346,17 @@ TraceLoggerDialog_t::TraceLoggerDialog_t(QWidget *parent)
 	logInstrCountCbox->setChecked((logging_options & LOG_INSTRUCTIONS_COUNT) ? true : false);
 	logBankNumCbox->setChecked((logging_options & LOG_BANK_NUMBER) ? true : false);
 
-	connect(logRegCbox, SIGNAL(stateChanged(int)), this, SLOT(logRegStateChanged(int)));
-	connect(logFrameCbox, SIGNAL(stateChanged(int)), this, SLOT(logFrameStateChanged(int)));
-	connect(logEmuMsgCbox, SIGNAL(stateChanged(int)), this, SLOT(logEmuMsgStateChanged(int)));
-	connect(symTraceEnaCbox, SIGNAL(stateChanged(int)), this, SLOT(symTraceEnaStateChanged(int)));
-	connect(logProcStatFlagCbox, SIGNAL(stateChanged(int)), this, SLOT(logProcStatFlagStateChanged(int)));
-	connect(logCyclesCountCbox, SIGNAL(stateChanged(int)), this, SLOT(logCyclesCountStateChanged(int)));
-	connect(logBreakpointCbox, SIGNAL(stateChanged(int)), this, SLOT(logBreakpointStateChanged(int)));
-	connect(useStackPointerCbox, SIGNAL(stateChanged(int)), this, SLOT(useStackPointerStateChanged(int)));
-	connect(toLeftDisassemblyCbox, SIGNAL(stateChanged(int)), this, SLOT(toLeftDisassemblyStateChanged(int)));
-	connect(logInstrCountCbox, SIGNAL(stateChanged(int)), this, SLOT(logInstrCountStateChanged(int)));
-	connect(logBankNumCbox, SIGNAL(stateChanged(int)), this, SLOT(logBankNumStateChanged(int)));
+	connect(logRegCbox, SIGNAL(toggled(bool)), this, SLOT(logRegStateChanged(bool)));
+	connect(logFrameCbox, SIGNAL(toggled(bool)), this, SLOT(logFrameStateChanged(bool)));
+	connect(logEmuMsgCbox, SIGNAL(toggled(bool)), this, SLOT(logEmuMsgStateChanged(bool)));
+	connect(symTraceEnaCbox, SIGNAL(toggled(bool)), this, SLOT(symTraceEnaStateChanged(bool)));
+	connect(logProcStatFlagCbox, SIGNAL(toggled(bool)), this, SLOT(logProcStatFlagStateChanged(bool)));
+	connect(logCyclesCountCbox, SIGNAL(toggled(bool)), this, SLOT(logCyclesCountStateChanged(bool)));
+	connect(logBreakpointCbox, SIGNAL(toggled(bool)), this, SLOT(logBreakpointStateChanged(bool)));
+	connect(useStackPointerCbox, SIGNAL(toggled(bool)), this, SLOT(useStackPointerStateChanged(bool)));
+	connect(toLeftDisassemblyCbox, SIGNAL(toggled(bool)), this, SLOT(toLeftDisassemblyStateChanged(bool)));
+	connect(logInstrCountCbox, SIGNAL(toggled(bool)), this, SLOT(logInstrCountStateChanged(bool)));
+	connect(logBankNumCbox, SIGNAL(toggled(bool)), this, SLOT(logBankNumStateChanged(bool)));
 
 	grid->addWidget(logRegCbox, 0, 0, Qt::AlignLeft);
 	grid->addWidget(logFrameCbox, 1, 0, Qt::AlignLeft);
@@ -370,8 +382,8 @@ TraceLoggerDialog_t::TraceLoggerDialog_t(QWidget *parent)
 	logNewMapCodeCbox->setChecked((logging_options & LOG_NEW_INSTRUCTIONS) ? true : false);
 	logNewMapDataCbox->setChecked((logging_options & LOG_NEW_DATA) ? true : false);
 
-	connect(logNewMapCodeCbox, SIGNAL(stateChanged(int)), this, SLOT(logNewMapCodeChanged(int)));
-	connect(logNewMapDataCbox, SIGNAL(stateChanged(int)), this, SLOT(logNewMapDataChanged(int)));
+	connect(logNewMapCodeCbox, SIGNAL(toggled(bool)), this, SLOT(logNewMapCodeChanged(bool)));
+	connect(logNewMapDataCbox, SIGNAL(toggled(bool)), this, SLOT(logNewMapDataChanged(bool)));
 
 	grid->addWidget(logNewMapCodeCbox, 0, 0, Qt::AlignLeft);
 	grid->addWidget(logNewMapDataCbox, 0, 1, Qt::AlignLeft);
@@ -391,11 +403,20 @@ TraceLoggerDialog_t::TraceLoggerDialog_t(QWidget *parent)
 
 	diskThread = new TraceLogDiskThread_t(this);
 
-	restoreGeometry(settings.value("traceLogger/geometry").toByteArray());
+	WindowLayoutManager *layoutMgr = WindowLayoutManager::instance();
+
+	layoutMgr->registerWindow( this, "TraceLogger" );
+
+	if ( !layoutMgr->restorePendingLayout( this ) )
+	{
+		restoreGeometry(settings.value("traceLogger/geometry").toByteArray());
+	}
 }
 //----------------------------------------------------
 TraceLoggerDialog_t::~TraceLoggerDialog_t(void)
 {
+	WindowLayoutManager::instance()->unregisterWindow( this );
+
 	updateTimer->stop();
 
 	//logging = 0;
@@ -406,7 +427,7 @@ TraceLoggerDialog_t::~TraceLoggerDialog_t(void)
 
 	traceLogWindow = NULL;
 
-	printf("Trace Logger Window Deleted\n");
+	//printf("Trace Logger Window Deleted\n");
 }
 //----------------------------------------------------
 void TraceLoggerDialog_t::closeEvent(QCloseEvent *event)
@@ -516,6 +537,17 @@ void TraceLoggerDialog_t::toggleLoggingOnOff(void)
 		diskThread->quit();
 		diskThread->wait(1000);
 
+		{
+			FCEU_WRAPPER_SCOPED_LOCK();
+			if (traceRegistrationHandle != nullptr)
+			{
+				if ( !FCEUI_TraceInstructionUnregisterHandle( traceRegistrationHandle ) )
+				{
+					printf("Unregister Trace Callback Error\n");
+				}
+				traceRegistrationHandle = nullptr;
+			}
+		}
 		traceView->update();
 	}
 	else
@@ -532,6 +564,12 @@ void TraceLoggerDialog_t::toggleLoggingOnOff(void)
 		pushMsgToLogBuffer("Log Start");
 		startStopButton->setText(tr("Stop Logging"));
 		startStopButton->setIcon( style()->standardIcon( QStyle::SP_MediaStop ) );
+
+		FCEU_WRAPPER_SCOPED_LOCK();
+		if (traceRegistrationHandle == nullptr)
+		{
+			traceRegistrationHandle = FCEUI_TraceInstructionRegister( FCEUD_TraceInstruction );
+		}
 		logging = 1;
 	}
 }
@@ -558,7 +596,7 @@ void TraceLoggerDialog_t::openLogFile(void)
 	QString filename;
 	QFileDialog dialog(this, tr("Select Log File"));
 
-	printf("Log File Select\n");
+	//printf("Log File Select\n");
 
 	dialog.setFileMode(QFileDialog::AnyFile);
 
@@ -567,22 +605,22 @@ void TraceLoggerDialog_t::openLogFile(void)
 	dialog.setViewMode(QFileDialog::List);
 	dialog.setFilter(QDir::AllEntries | QDir::AllDirs | QDir::Hidden);
 	dialog.setLabelText(QFileDialog::Accept, tr("Open"));
-	dialog.setDefaultSuffix(tr(".log"));
+	dialog.setDefaultSuffix(QStringLiteral(".log"));
 
 	romFile = getRomFile();
 
 	if (romFile != NULL)
 	{
-		char dir[1024];
+		std::string dir;
 		getDirFromFile(romFile, dir);
-		dialog.setDirectory(tr(dir));
+		dialog.setDirectory(tr(dir.c_str()));
 	}
 
 	if ( logFilePath.size() != 0 )
 	{
-		char dir[1024];
+		std::string dir;
 		getDirFromFile(logFilePath.c_str(), dir);
-		dialog.setDirectory(tr(dir));
+		dialog.setDirectory(tr(dir.c_str()));
 	}
 
 	// Check config option to use native file dialog or not
@@ -607,9 +645,9 @@ void TraceLoggerDialog_t::openLogFile(void)
 	{
 		return;
 	}
-	//qDebug() << "selected file path : " << filename.toUtf8();
+	//qDebug() << "selected file path : " << filename.toLocal8Bit();
 
-	logFilePath = filename.toStdString();
+	logFilePath = filename.toLocal8Bit().constData();
 
 	g_config->setOption("SDL.TraceLogSaveFilePath", logFilePath);
 
@@ -702,19 +740,19 @@ void TraceLoggerDialog_t::pageDnActivated(void)
 	vbar->setSliderPosition(val);
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logToFileStateChanged(int state)
+void TraceLoggerDialog_t::logToFileStateChanged(bool state)
 {
-	g_config->setOption("SDL.TraceLogSaveToFile", state != Qt::Unchecked );
+	g_config->setOption("SDL.TraceLogSaveToFile", state );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::autoUpdateStateChanged(int state)
+void TraceLoggerDialog_t::autoUpdateStateChanged(bool state)
 {
-	g_config->setOption("SDL.TraceLogPeriodicWindowUpdate", state != Qt::Unchecked );
+	g_config->setOption("SDL.TraceLogPeriodicWindowUpdate", state );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logRegStateChanged(int state)
+void TraceLoggerDialog_t::logRegStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_REGISTERS;
 	}
@@ -725,9 +763,9 @@ void TraceLoggerDialog_t::logRegStateChanged(int state)
 	g_config->setOption("SDL.TraceLogRegisterState", (logging_options & LOG_REGISTERS) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logFrameStateChanged(int state)
+void TraceLoggerDialog_t::logFrameStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_FRAMES_COUNT;
 	}
@@ -738,9 +776,9 @@ void TraceLoggerDialog_t::logFrameStateChanged(int state)
 	g_config->setOption("SDL.TraceLogFrameCount", (logging_options & LOG_FRAMES_COUNT) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logEmuMsgStateChanged(int state)
+void TraceLoggerDialog_t::logEmuMsgStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_MESSAGES;
 	}
@@ -751,9 +789,9 @@ void TraceLoggerDialog_t::logEmuMsgStateChanged(int state)
 	g_config->setOption("SDL.TraceLogMessages", (logging_options & LOG_MESSAGES) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::symTraceEnaStateChanged(int state)
+void TraceLoggerDialog_t::symTraceEnaStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_SYMBOLIC;
 	}
@@ -764,9 +802,9 @@ void TraceLoggerDialog_t::symTraceEnaStateChanged(int state)
 	g_config->setOption("SDL.TraceLogSymbolic", (logging_options & LOG_SYMBOLIC) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logProcStatFlagStateChanged(int state)
+void TraceLoggerDialog_t::logProcStatFlagStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_PROCESSOR_STATUS;
 	}
@@ -777,9 +815,9 @@ void TraceLoggerDialog_t::logProcStatFlagStateChanged(int state)
 	g_config->setOption("SDL.TraceLogProcessorState", (logging_options & LOG_PROCESSOR_STATUS) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logCyclesCountStateChanged(int state)
+void TraceLoggerDialog_t::logCyclesCountStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_CYCLES_COUNT;
 	}
@@ -790,9 +828,9 @@ void TraceLoggerDialog_t::logCyclesCountStateChanged(int state)
 	g_config->setOption("SDL.TraceLogCycleCount", (logging_options & LOG_CYCLES_COUNT) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logBreakpointStateChanged(int state)
+void TraceLoggerDialog_t::logBreakpointStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_BREAKPOINTS;
 	}
@@ -803,9 +841,9 @@ void TraceLoggerDialog_t::logBreakpointStateChanged(int state)
 	g_config->setOption("SDL.TraceLogBreakpointHits", (logging_options & LOG_BREAKPOINTS) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::useStackPointerStateChanged(int state)
+void TraceLoggerDialog_t::useStackPointerStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_CODE_TABBING;
 	}
@@ -816,9 +854,9 @@ void TraceLoggerDialog_t::useStackPointerStateChanged(int state)
 	g_config->setOption("SDL.TraceLogStackTabbing", (logging_options & LOG_CODE_TABBING) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::toLeftDisassemblyStateChanged(int state)
+void TraceLoggerDialog_t::toLeftDisassemblyStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_TO_THE_LEFT;
 	}
@@ -829,9 +867,9 @@ void TraceLoggerDialog_t::toLeftDisassemblyStateChanged(int state)
 	g_config->setOption("SDL.TraceLogLeftDisassembly", (logging_options & LOG_TO_THE_LEFT) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logInstrCountStateChanged(int state)
+void TraceLoggerDialog_t::logInstrCountStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_INSTRUCTIONS_COUNT;
 	}
@@ -842,9 +880,9 @@ void TraceLoggerDialog_t::logInstrCountStateChanged(int state)
 	g_config->setOption("SDL.TraceLogInstructionCount", (logging_options & LOG_INSTRUCTIONS_COUNT) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logBankNumStateChanged(int state)
+void TraceLoggerDialog_t::logBankNumStateChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_BANK_NUMBER;
 	}
@@ -855,9 +893,9 @@ void TraceLoggerDialog_t::logBankNumStateChanged(int state)
 	g_config->setOption("SDL.TraceLogBankNumber", (logging_options & LOG_BANK_NUMBER) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logNewMapCodeChanged(int state)
+void TraceLoggerDialog_t::logNewMapCodeChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_NEW_INSTRUCTIONS;
 	}
@@ -868,9 +906,9 @@ void TraceLoggerDialog_t::logNewMapCodeChanged(int state)
 	g_config->setOption("SDL.TraceLogNewInstructions", (logging_options & LOG_NEW_INSTRUCTIONS) ? 1 : 0 );
 }
 //----------------------------------------------------
-void TraceLoggerDialog_t::logNewMapDataChanged(int state)
+void TraceLoggerDialog_t::logNewMapDataChanged(bool state)
 {
-	if (state == Qt::Unchecked)
+	if (!state)
 	{
 		logging_options &= ~LOG_NEW_DATA;
 	}
@@ -909,38 +947,17 @@ traceRecord_t::traceRecord_t(void)
 //----------------------------------------------------
 int traceRecord_t::appendAsmText(const char *txt)
 {
-	int i = 0;
+	size_t len = strlen(txt);
+	memcpy(asmTxt + asmTxtSize, txt, len + 1);
 
-	while (txt[i] != 0)
-	{
-		asmTxt[asmTxtSize] = txt[i];
-		i++;
-		asmTxtSize++;
-	}
-	asmTxt[asmTxtSize] = 0;
+	asmTxtSize += len;
 
 	return 0;
-}
-//----------------------------------------------------
-static int convToXchar(int i)
-{
-	int c = 0;
-
-	if ((i >= 0) && (i < 10))
-	{
-		c = i + '0';
-	}
-	else if (i < 16)
-	{
-		c = (i - 10) + 'A';
-	}
-	return c;
 }
 //----------------------------------------------------
 int traceRecord_t::convToText(char *txt, int *len)
 {
 	int i = 0, j = 0;
-	char stmp[128];
 	char str_axystate[32], str_procstatus[32];
 
 	str_axystate[0] = 0;
@@ -949,112 +966,56 @@ int traceRecord_t::convToText(char *txt, int *len)
 	txt[0] = 0;
 	if (opSize == 0)
 	{
-		j = 0;
-		while (asmTxt[j] != 0)
-		{
-			txt[i] = asmTxt[j];
-			i++;
-			j++;
-		}
-		txt[i] = 0;
+		strcpy(txt, asmTxt);
 
 		return -1;
 	}
 
+	StringBuilder sb(txt + i);
 	if (skippedLines > 0)
-	{
-		sprintf(stmp, "(%d lines skipped) ", skippedLines);
-
-		j = 0;
-		while (stmp[j] != 0)
-		{
-			txt[i] = stmp[j];
-			i++;
-			j++;
-		}
-	}
+		sb << '(' << sb_dec(skippedLines) << " lines skipped) ";
 
 	// Start filling the str_temp line: Frame count, Cycles count, Instructions count, AXYS state, Processor status, Tabs, Address, Data, Disassembly
 	if (logging_options & LOG_FRAMES_COUNT)
-	{
-		sprintf(stmp, "f%-6llu ", (long long unsigned int)frameCount);
-
-		j = 0;
-		while (stmp[j] != 0)
-		{
-			txt[i] = stmp[j];
-			i++;
-			j++;
-		}
-	}
+		sb << 'f' << sb_dec(frameCount, -6);
 
 	if (logging_options & LOG_CYCLES_COUNT)
-	{
-		sprintf(stmp, "c%-11llu ", (long long unsigned int)cycleCount);
-
-		j = 0;
-		while (stmp[j] != 0)
-		{
-			txt[i] = stmp[j];
-			i++;
-			j++;
-		}
-	}
+		sb << 'c' << sb_dec(cycleCount, -11);
 
 	if (logging_options & LOG_INSTRUCTIONS_COUNT)
-	{
-		sprintf(stmp, "i%-11llu ", (long long unsigned int)instrCount);
-
-		j = 0;
-		while (stmp[j] != 0)
-		{
-			txt[i] = stmp[j];
-			i++;
-			j++;
-		}
-	}
+		sb << 'i' << sb_dec(instrCount, -11);
 
 	if (logging_options & LOG_REGISTERS)
 	{
-		sprintf(str_axystate, "A:%02X X:%02X Y:%02X S:%02X ", (cpu.A), (cpu.X), (cpu.Y), (cpu.S));
+		StringBuilder sb(str_axystate);
+		sb << "A:" << sb_hex(cpu.A, 2)
+			<< " X:" << sb_hex(cpu.X, 2)
+			<< " Y:" << sb_hex(cpu.Y, 2)
+			<< " S:" << sb_hex(cpu.S, 2)
+			<< ' ';
 	}
 
 	if (logging_options & LOG_PROCESSOR_STATUS)
 	{
-		int tmp = cpu.P ^ 0xFF;
-		sprintf(str_procstatus, "P:%c%c%c%c%c%c%c%c ",
-				'N' | (tmp & 0x80) >> 2,
-				'V' | (tmp & 0x40) >> 1,
-				'U' | (tmp & 0x20),
-				'B' | (tmp & 0x10) << 1,
-				'D' | (tmp & 0x08) << 2,
-				'I' | (tmp & 0x04) << 3,
-				'Z' | (tmp & 0x02) << 4,
-				'C' | (tmp & 0x01) << 5);
+		char *s = str_procstatus;
+		*(s++) = cpu.P & 0x80 ? 'N' : 'n';
+		*(s++) = cpu.P & 0x40 ? 'V' : 'v';
+		*(s++) = cpu.P & 0x20 ? 'U' : 'u';
+		*(s++) = cpu.P & 0x10 ? 'B' : 'b';
+		*(s++) = cpu.P & 0x08 ? 'D' : 'd';
+		*(s++) = cpu.P & 0x04 ? 'I' : 'i';
+		*(s++) = cpu.P & 0x02 ? 'Z' : 'z';
+		*(s++) = cpu.P & 0x01 ? 'C' : 'c';
+		*(s++) = ' ';
+		*(s++) = '\0';
 	}
 
 	if (logging_options & LOG_TO_THE_LEFT)
 	{
 		if (logging_options & LOG_REGISTERS)
-		{
-			j = 0;
-			while (str_axystate[j] != 0)
-			{
-				txt[i] = str_axystate[j];
-				i++;
-				j++;
-			}
-		}
+			sb << str_axystate;
 		if (logging_options & LOG_PROCESSOR_STATUS)
-		{
-			j = 0;
-			while (str_procstatus[j] != 0)
-			{
-				txt[i] = str_procstatus[j];
-				i++;
-				j++;
-			}
-		}
+			sb << str_procstatus;
 	}
 
 	if (logging_options & LOG_CODE_TABBING)
@@ -1062,106 +1023,44 @@ int traceRecord_t::convToText(char *txt, int *len)
 		// add spaces at the beginning of the line according to stack pointer
 		int spaces = (0xFF - cpu.S) & LOG_TABS_MASK;
 
-		while (spaces > 0)
-		{
-			txt[i] = ' ';
-			i++;
-			spaces--;
-		}
+		for (; spaces > 0; spaces--)
+			sb << ' ';
 	}
 	else if (logging_options & LOG_TO_THE_LEFT)
-	{
-		txt[i] = ' ';
-		i++;
-	}
+		sb << ' ';
 
 	if (logging_options & LOG_BANK_NUMBER)
 	{
 		if (cpu.PC >= 0x8000)
-		{
-			sprintf(stmp, "$%02X:%04X: ", bank, cpu.PC);
-		}
+			sb << sb_addr((uint8_t)bank, 2) << ':';
 		else
-		{
-			sprintf(stmp, "  $%04X: ", cpu.PC);
-		}
+			sb << "  $";
 	}
 	else
-	{
-		sprintf(stmp, "$%04X: ", cpu.PC);
-	}
-	j = 0;
-	while (stmp[j] != 0)
-	{
-		txt[i] = stmp[j];
-		i++;
-		j++;
-	}
+		sb << '$';
+
+	sb << sb_hex(cpu.PC, 4) << ": ";
 
 	for (j = 0; j < opSize; j++)
-	{
-		txt[i] = convToXchar((opCode[j] >> 4) & 0x0F);
-		i++;
-		txt[i] = convToXchar(opCode[j] & 0x0F);
-		i++;
-		txt[i] = ' ';
-		i++;
-	}
-	while (j < 3)
-	{
-		txt[i] = ' ';
-		i++;
-		txt[i] = ' ';
-		i++;
-		txt[i] = ' ';
-		i++;
-		j++;
-	}
-	j = 0;
-	while (asmTxt[j] != 0)
-	{
-		txt[i] = asmTxt[j];
-		i++;
-		j++;
-	}
-	if (callAddr >= 0)
-	{
-		sprintf(stmp, " (from $%04X)", callAddr);
+		sb << sb_hex(opCode[j], 2) << ' ';
+	for (; j < 3; j++)
+		sb << "   ";
 
-		j = 0;
-		while (stmp[j] != 0)
-		{
-			txt[i] = stmp[j];
-			i++;
-			j++;
-		}
-	}
+	sb << asmTxt;
+
+	if (callAddr >= 0)
+		sb << " (from " << sb_addr((uint16_t)callAddr) << ')';
 
 	if (!(logging_options & LOG_TO_THE_LEFT))
 	{
 		if (logging_options & LOG_REGISTERS)
-		{
-			j = 0;
-			while (str_axystate[j] != 0)
-			{
-				txt[i] = str_axystate[j];
-				i++;
-				j++;
-			}
-		}
+			sb << str_axystate;
 		if (logging_options & LOG_PROCESSOR_STATUS)
-		{
-			j = 0;
-			while (str_procstatus[j] != 0)
-			{
-				txt[i] = str_procstatus[j];
-				i++;
-				j++;
-			}
-		}
+			sb << str_procstatus;
 	}
 
-	txt[i] = 0;
+	i = int(sb.str() + sb.size() - txt);
+	txt[i] = '\0';
 
 	if (len)
 	{
@@ -1207,7 +1106,6 @@ void openTraceLoggerWindow(QWidget *parent)
 	{
 		traceLogWindow->activateWindow();
 		traceLogWindow->raise();
-		traceLogWindow->setFocus();
 		return;
 	}
 	//printf("Open Trace Logger Window\n");
@@ -1230,11 +1128,13 @@ static void pushToLogBuffer(traceRecord_t &rec)
 
 	if ( logBuf )
 	{
-		int nextHead, delayCount = 0;
-		logBuf[logBufHead] = rec;
-		nextHead = (logBufHead + 1) % logBufMax;
+		bool overrun = false;
+		unsigned int delayCount = 0;
+		const unsigned int head = logBufHead.load(std::memory_order_relaxed);
+		const unsigned int nextHead = (head + 1) % logBufMax;
+		logBuf[head] = rec;
 
-		while (nextHead == logBufTail)
+		while (nextHead == logBufTail.load(std::memory_order_acquire))
 		{
 			SDL_Delay(1);
 
@@ -1242,15 +1142,17 @@ static void pushToLogBuffer(traceRecord_t &rec)
 
 			if ( delayCount > 10000 )
 			{
+				overrun = true;
 				break;
 			}
 		}
-		logBufHead = nextHead;
+
+		logBufHead.store(nextHead, std::memory_order_release);
 
 		if ( overrunWarningArmed )
 		{	// Don't spam with buffer overrun warning messages,
 			// we will print once if this happens.
-			if (logBufHead == logBufTail)
+			if (overrun)
 			{
 				if ( traceLogWindow )
 				{
@@ -1282,7 +1184,43 @@ int FCEUD_TraceLoggerStart(void)
 		{
 			initTraceLogBuffer(1000000);
 		}
+		FCEU_WRAPPER_SCOPED_LOCK();
+		if (traceRegistrationHandle == nullptr)
+		{
+			traceRegistrationHandle = FCEUI_TraceInstructionRegister( FCEUD_TraceInstruction );
+		}
 		logging = 1;
+	}
+	return logging;
+}
+//----------------------------------------------------
+int FCEUD_TraceLoggerStop(void)
+{
+	if (!logging)
+	{
+		return 0;
+	}
+	if (traceLogWindow)
+	{
+		traceLogWindow->toggleLoggingOnOff();
+	}
+	else
+	{
+		logging = 0;
+		msleep(1);
+		pushMsgToLogBuffer("Logging Finished");
+	}
+	{
+		FCEU_WRAPPER_SCOPED_LOCK();
+		if (traceRegistrationHandle != nullptr)
+		{
+			if ( !FCEUI_TraceInstructionUnregisterHandle( traceRegistrationHandle ) )
+			{
+				printf("Unregister Trace Callback Error\n");
+			}
+			traceRegistrationHandle = nullptr;
+
+		}
 	}
 	return logging;
 }
@@ -1291,10 +1229,21 @@ int FCEUD_TraceLoggerRunning(void)
 {
 	return logging;
 }
+
+void FCEUD_FlushTrace()
+{
+	//not needed, since it's doing something in a thread, i guess.
+	//seems weird that there's no way to rendezvous with it
+}
+
 //----------------------------------------------------
-//todo: really speed this up
 void FCEUD_TraceInstruction(uint8 *opcode, int size)
 {
+	if (NetPlayActive())
+	{
+		NetPlayTraceInstruction(opcode, size);
+	}
+
 	if (!logging)
 		return;
 
@@ -1348,7 +1297,7 @@ void FCEUD_TraceInstruction(uint8 *opcode, int size)
 			olddatacount = datacount;
 			if (unloggedlines > 0)
 			{
-				//sprintf(str_result, "(%d lines skipped)", unloggedlines);
+				//snprintf(str_result, "(%d lines skipped)", unloggedlines);
 				rec.skippedLines = unloggedlines;
 				unloggedlines = 0;
 			}
@@ -1369,8 +1318,8 @@ void FCEUD_TraceInstruction(uint8 *opcode, int size)
 
 	if ((addr + size) > 0xFFFF)
 	{
-		//sprintf(str_data, "%02X        ", opcode[0]);
-		//sprintf(str_disassembly, "OVERFLOW");
+		//snprintf(str_data, "%02X        ", opcode[0]);
+		//snprintf(str_disassembly, "OVERFLOW");
 		rec.flags |= 0x01;
 	}
 	else
@@ -1379,7 +1328,7 @@ void FCEUD_TraceInstruction(uint8 *opcode, int size)
 		switch (size)
 		{
 		case 0:
-			//sprintf(str_disassembly,"UNDEFINED");
+			//snprintf(str_disassembly,"UNDEFINED");
 			rec.flags |= 0x02;
 			break;
 		case 1:
@@ -1646,7 +1595,7 @@ void QTraceLogView::calcTextSel(int x, int y)
 	selAddrValue = -1;
 	selAddrText[0] = 0;
 
-	if (x < lineText[y].size())
+	if ( static_cast<size_t>(x) < lineText[y].size())
 	{
 		int ax = x;
 
@@ -1934,7 +1883,7 @@ void QTraceLogView::openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecor
 	hbox->addWidget(lbl);
 	hbox->addWidget(addr1);
 
-	lbl = new QLabel(tr("-"));
+	lbl = new QLabel(QStringLiteral("-"));
 	addr2 = new QLineEdit();
 	hbox->addWidget(lbl);
 	hbox->addWidget(addr2);
@@ -2016,13 +1965,13 @@ void QTraceLogView::openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecor
 			sprite_radio->setChecked(true);
 		}
 
-		sprintf(stmp, "%04X", wp->address);
+		snprintf(stmp, sizeof(stmp), "%04X", wp->address);
 
 		addr1->setText(tr(stmp));
 
 		if (wp->endaddress > 0)
 		{
-			sprintf(stmp, "%04X", wp->endaddress);
+			snprintf(stmp, sizeof(stmp), "%04X", wp->endaddress);
 
 			addr2->setText(tr(stmp));
 		}
@@ -2062,11 +2011,11 @@ void QTraceLogView::openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecor
 					char str[64];
 					if ((wp->address == recp->cpu.PC) && (recp->bank >= 0))
 					{
-						sprintf(str, "K==#%02X", recp->bank);
+						snprintf(str, sizeof(str), "K==#%02X", recp->bank);
 					}
 					else
 					{
-						sprintf(str, "K==#%02X", getBank(wp->address));
+						snprintf(str, sizeof(str), "K==#%02X", getBank(wp->address));
 					}
 					cond->setText(tr(str));
 				}
@@ -2103,14 +2052,14 @@ void QTraceLogView::openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecor
 			type |= BT_S;
 		}
 
-		s = addr1->text().toStdString();
+		s = addr1->text().toLocal8Bit().constData();
 
 		if (s.size() > 0)
 		{
 			start_addr = offsetStringToInt(type, s.c_str());
 		}
 
-		s = addr2->text().toStdString();
+		s = addr2->text().toLocal8Bit().constData();
 
 		if (s.size() > 0)
 		{
@@ -2142,8 +2091,8 @@ void QTraceLogView::openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecor
 			unsigned int retval;
 			std::string nameString, condString;
 
-			nameString = name->text().toStdString();
-			condString = cond->text().toStdString();
+			nameString = name->text().toLocal8Bit().constData();
+			condString = cond->text().toLocal8Bit().constData();
 
 			retval = NewBreak(nameString.c_str(), start_addr, end_addr, type, condString.c_str(), slot, enable);
 
@@ -2158,7 +2107,7 @@ void QTraceLogView::openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecor
 					numWPs++;
 				}
 
-				updateAllDebuggerWindows();
+				updateAllDebuggerWindows(QAsmView::UPDATE_NO_SCROLL);
 			}
 		}
 	}
@@ -2203,7 +2152,7 @@ void QTraceLogView::openDebugSymbolEditWindow(int addr, int bank)
 
 	if (ret == QDialog::Accepted)
 	{
-		updateAllDebuggerWindows();
+		updateAllDebuggerWindows(QAsmView::UPDATE_NO_SCROLL);
 	}
 }
 //----------------------------------------------------------------------------
@@ -2259,12 +2208,12 @@ void QTraceLogView::contextMenuEvent(QContextMenuEvent *event)
 		{
 			act = new QAction(tr("Add Symbolic Debug Marker"), &menu);
 			menu.addAction(act);
-			act->setShortcut(QKeySequence(tr("S")));
+			act->setShortcut(QKeySequence(QStringLiteral("S")));
 			connect(act, SIGNAL(triggered(void)), this, SLOT(ctxMenuAddSym(void)));
 
 			act = new QAction(tr("Add Breakpoint"), &menu);
 			menu.addAction(act);
-			act->setShortcut(QKeySequence(tr("B")));
+			act->setShortcut(QKeySequence(QStringLiteral("B")));
 			connect(act, SIGNAL(triggered(void)), this, SLOT(ctxMenuAddBP(void)));
 
 			menu.exec(event->globalPos());
@@ -2477,11 +2426,12 @@ void QTraceLogView::paintEvent(QPaintEvent *event)
 TraceLogDiskThread_t::TraceLogDiskThread_t( QObject *parent )
 	: QThread(parent)
 {
+	setObjectName( QString("TraceLogDiskThread") );
 }
 //----------------------------------------------------
 TraceLogDiskThread_t::~TraceLogDiskThread_t(void)
 {
-	printf("Disk Thread Cleanup\n");
+	//printf("Disk Thread Cleanup\n");
 #ifdef WIN32
 	if (logFile != INVALID_HANDLE_VALUE)
 	{
@@ -2505,33 +2455,37 @@ TraceLogDiskThread_t::~TraceLogDiskThread_t(void)
 void TraceLogDiskThread_t::run(void)
 {
 	char line[256];
-	char buf[8192];
-	int i,idx=0;
-	int blockSize = 4 * 1024;
+	const unsigned blockSize = 4 * 1024;
+	bool dataNeedsFlush = true;
+	bool isPaused = false;
 
-	printf("Trace Log Disk Start\n");
+	//printf("Trace Log Disk Start\n");
+	FCEU_PROFILER_SET_THREAD_NAME("TraceLogDiskWriter");
 
 	setPriority( QThread::HighestPriority );
 
 #ifdef WIN32
-	logFile = CreateFileA( logFilePath.c_str(), GENERIC_WRITE, 
-			0, NULL, OPEN_ALWAYS, FILE_FLAG_WRITE_THROUGH | FILE_FLAG_NO_BUFFERING, NULL );
-
-	if ( logFile == INVALID_HANDLE_VALUE )
+	TraceFileWriter tracer;
+	if (!tracer.open(logFilePath.c_str(), (bool)FCEUI_EmulationPaused()))
 	{
 		char stmp[1024];
-		sprintf( stmp, "Error: Failed to open log file for writing: %s", logFilePath.c_str() );
+		snprintf( stmp, sizeof(stmp), "Error: Failed to open log file for writing: %s", logFilePath.c_str() );
 		consoleWindow->QueueErrorMsgWindow(stmp);
 		return;
 	}
 #else
+	const unsigned bufSize = blockSize * 2;
+	const unsigned flushSize = blockSize;
+	char buf[bufSize];
+	unsigned int i, idx=0;
+
 	logFile = open( logFilePath.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 
 			S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH );
 
 	if ( logFile == -1 )
 	{
 		char stmp[1024];
-		sprintf( stmp, "Error: Failed to open log file for writing: %s", logFilePath.c_str() );
+		snprintf( stmp, sizeof(stmp), "Error: Failed to open log file for writing: %s", logFilePath.c_str() );
 		consoleWindow->QueueErrorMsgWindow(stmp);
 		return;
 	}
@@ -2542,71 +2496,110 @@ void TraceLogDiskThread_t::run(void)
 
 		size = logBufMax * sizeof(traceRecord_t);
 
-		logBufHead = logBufTail = 0;
+		logBufHead.store(0, std::memory_order_relaxed);
+		logBufTail.store(0, std::memory_order_relaxed);
 
 		logBuf = (traceRecord_t *)malloc(size);
 	}
-	idx = 0;
 
 	while ( !isInterruptionRequested() )
 	{
-		while (logBufHead != logBufTail)
 		{
-			logBuf[logBufTail].convToText(line);
+			FCEU_PROFILE_FUNC("Update");
+			isPaused = FCEUI_EmulationPaused() ? true : false;
 
-			i=0;
-			while ( line[i] != 0 )
+			unsigned int head = logBufHead.load(std::memory_order_acquire);
+			unsigned int tail = logBufTail.load(std::memory_order_relaxed);
+			while (head != tail)
 			{
-				buf[idx] = line[i]; i++; idx++;
-			}
-			buf[idx] = '\n'; idx++;
+				logBuf[tail].convToText(line);
+				const unsigned int nextTail = (tail + 1) % logBufMax;
+				logBufTail.store(nextTail, std::memory_order_release);
 
-			logBufTail = (logBufTail + 1) % logBufMax;
-
-			if ( idx >= blockSize )
-			{
 				#ifdef WIN32
-				DWORD bytesWritten;
-				WriteFile( logFile, buf, idx, &bytesWritten, NULL ); idx = 0;
+				bool success = tracer.writeLine(line);
+
+				/// TODO: Do something on error
 				#else
-				if ( write( logFile, buf, idx ) < 0 )
+				i=0;
+				while ( line[i] != 0 )
 				{
-					// HANDLE ERROR TODO
+					buf[idx] = line[i]; i++; idx++;
 				}
-				idx = 0;
+				buf[idx] = '\n'; idx++;
+
+				if ( idx >= flushSize )
+				{
+					FCEU_PROFILE_FUNC("Write");
+					if ( write( logFile, buf, idx ) < 0 )
+					{
+						// HANDLE ERROR TODO
+					}
+					idx = 0;
+					dataNeedsFlush = true;
+				}
 				#endif
+
+				head = logBufHead.load(std::memory_order_acquire);
+				tail = logBufTail.load(std::memory_order_relaxed);
 			}
+
+			#ifdef WIN32
+			bool success = tracer.setPause(isPaused);
+
+			/// TODO: Do something on error
+			#else
+			if (isPaused)
+			{
+				// If paused, the user might be at a breakpoint or doing some
+				// debugging. So make sure all data is flushed to disk for viewing.
+				// Only flush data when paused, to keep write efficiency up.
+				if ( idx > 0 )
+				{
+					FCEU_PROFILE_FUNC("Write");
+					if ( write( logFile, buf, idx ) < 0 )
+					{
+						// HANDLE ERROR TODO
+					}
+					idx = 0;
+					dataNeedsFlush = true;
+				}
+				if (dataNeedsFlush)
+				{
+					FCEU_PROFILE_FUNC("Flush");
+					//printf("Flushing Trace Log Disk Buffers\n");
+					if ( fsync( logFile ) )
+					{
+						printf("Trace Log fsync error\n");
+					}
+					dataNeedsFlush = false;
+				}
+			}
+			#endif
 		}
+
 		SDL_Delay(1);
 	}
 	
+	#ifdef WIN32
+	tracer.close();
+	#else
 	if ( idx > 0 )
 	{
-		#ifdef WIN32
-		DWORD bytesWritten;
-		WriteFile( logFile, buf, idx, &bytesWritten, NULL ); idx = 0;
-		#else
 		if ( write( logFile, buf, idx ) < 0 )
 		{
 			// HANDLE ERROR TODO
 		}
 		idx = 0;
-		#endif
 	}
 
-	#ifdef WIN32
-	if ( logFile != INVALID_HANDLE_VALUE )
-	{
-		CloseHandle( logFile ); logFile = INVALID_HANDLE_VALUE; 
-	}
-	#else
 	if ( logFile != -1 )
 	{
 		close(logFile); logFile = -1;
 	}
 	#endif
 	
-	printf("Trace Log Disk Exit\n");
+	//printf("Trace Log Disk Exit\n");
 	emit finished();
 }
 //----------------------------------------------------

@@ -6,6 +6,8 @@
 
 #include <vector>
 #include <string>
+#include <map>
+#include <memory>
 
 #include <QApplication>
 #include <QMainWindow>
@@ -13,6 +15,7 @@
 #include <QPushButton>
 #include <QMenu>
 #include <QMenuBar>
+#include <atomic>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -23,12 +26,19 @@
 #include <QCursor>
 #include <QMutex>
 #include <QColor>
+#include <QTemporaryDir>
 #if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
 #include <QRecursiveMutex>
 #endif
 
+#include "utils/mutex.h"
+#include "Qt/ColorMenu.h"
 #include "Qt/ConsoleViewerGL.h"
 #include "Qt/ConsoleViewerSDL.h"
+#include "Qt/ConsoleViewerQWidget.h"
+#ifdef FCEUX_HAS_QT_VULKAN
+#include "Qt/ConsoleViewerVulkan.h"
+#endif
 #include "Qt/GamePadConf.h"
 #include "Qt/AviRecord.h"
 
@@ -75,8 +85,8 @@ class  consoleMenuBar : public QMenuBar
 		~consoleMenuBar(void);
 
 	protected:
-		void keyPressEvent(QKeyEvent *event);
-		void keyReleaseEvent(QKeyEvent *event);
+		void keyPressEvent(QKeyEvent *event) override;
+		void keyReleaseEvent(QKeyEvent *event) override;
 };
 
 class  autoFireMenuAction : public QAction
@@ -117,6 +127,11 @@ class  consoleRecentRomAction : public QAction
 
 };
 
+class StateSlotDock_t;
+class StateRecorderTimelineDock_t;
+class TextOverlayDisplay_t;
+class fceuScopedPause;
+
 class  consoleWin_t : public QMainWindow
 {
 	Q_OBJECT
@@ -125,16 +140,27 @@ class  consoleWin_t : public QMainWindow
 		consoleWin_t(QWidget *parent = 0);
 		~consoleWin_t(void);
 
-		ConsoleViewGL_t   *viewport_GL;
-		ConsoleViewSDL_t  *viewport_SDL;
+		ConsoleViewGL_t       *viewport_GL;
+		ConsoleViewSDL_t      *viewport_SDL;
+		ConsoleViewQWidget_t  *viewport_QWidget;
+#ifdef FCEUX_HAS_QT_VULKAN
+		ConsoleViewVulkan_t   *viewport_Vulkan;
+#endif
+		ConsoleViewerBase     *viewport_Interface;
+
+	private:
+		// Persistent central widget that hosts the active viewport. Swapping the
+		// viewport inside it avoids replacing the QMainWindow central widget, which
+		// resets the sizes of the dockable widgets.
+		QWidget               *viewportContainer;
+		QVBoxLayout           *viewportLayout;
+
+	public:
 
 		void setCyclePeriodms( int ms );
 
-#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
-		QRecursiveMutex *mutex;
-#else
-		QMutex *mutex;
-#endif
+		static FCEU::mutex emulatorMutex;
+		static FCEU::mutex videoBufferMutex;
 
 		int  videoInit(void);
 		void videoReset(void);
@@ -154,6 +180,7 @@ class  consoleWin_t : public QMainWindow
 		#endif
 
 		int loadVideoDriver( int driverId, bool force = false );
+		int unloadVideoDriver(void);
 
 		double getRefreshRate(void){ return refreshRate; }
 
@@ -165,6 +192,8 @@ class  consoleWin_t : public QMainWindow
 		QSize  calcRequiredSize(void);
 
 		void setViewportAspect(void);
+		void setViewportWidget(QWidget *w);
+		void removeViewportWidget(QWidget *w);
 
 		void loadCursor(void);
 		void setViewerCursor( QCursor s );
@@ -172,14 +201,20 @@ class  consoleWin_t : public QMainWindow
 		Qt::CursorShape getViewerCursor(void);
 
 		void setMenuAccessPauseEnable(bool enable);
+		bool getMenuAccessPauseEnable(void) const { return menuAccessPauseEnabled; }
 		void setContextMenuEnable(bool enable);
-		void setSoundUseGlobalFocus(bool enable);
 
-		void OpenHelpWindow(std::string subpage = "");
+		void setStatusBarVisible(bool visible);
+		bool isStatusBarVisible(void);
+		void postStatusMessage( const char *msg );
+		void setSoundUseGlobalFocus(bool enable);
 
 		int  getPeriodicInterval(void);
 
 		QColor *getVideoBgColorPtr(void){ return &videoBgColor; }
+		TextOverlayDisplay_t *getTextOverlayDisplay(void){ return textOverlayDisplay; }
+
+		QString getTempDir();
 
 	protected:
 		consoleMenuBar *menubar;
@@ -188,8 +223,10 @@ class  consoleWin_t : public QMainWindow
 		QMenu *optMenu;
 		QMenu *emuMenu;
 		QMenu *toolsMenu;
+		QMenu *dockMenu;
 		QMenu *debugMenu;
 		QMenu *movieMenu;
+		QMenu *netPlayMenu;
 		QMenu *helpMenu;
 		QMenu *recentRomMenu;
 		
@@ -201,6 +238,7 @@ class  consoleWin_t : public QMainWindow
 		QAction *quickLoadAct;
 		QAction *quickSaveAct;
 		QAction *loadLuaAct;
+		QAction *loadJsAct;
 		QAction *scrShotAct;
 		QAction *quitAct;
 		QAction *inputConfig;
@@ -210,15 +248,19 @@ class  consoleWin_t : public QMainWindow
 		QAction *hotkeyConfig;
 		QAction *paletteConfig;
 		QAction *guiConfig;
+		QAction *stateRecordConfig;
 		QAction *timingConfig;
 		QAction *movieConfig;
 		QAction *autoResume;
 		QAction *winSizeAct[4];
+		QAction *statusBarAct;
 		QAction *fullscreen;
 		QAction *aboutAct;
 		QAction *aboutActQt;
 		QAction *msgLogAct;
 		QAction *state[10];
+		StateSlotDock_t *stateSlotDock;
+		StateRecorderTimelineDock_t *stateTimelineDock;
 		QAction *powerAct;
 		QAction *resetAct;
 		QAction *sresetAct;
@@ -234,6 +276,7 @@ class  consoleWin_t : public QMainWindow
 		QAction *ramSearchAct;
 		QAction *debuggerAct;
 		QAction *codeDataLogAct;
+		QAction *luaDebuggerAct;
 		QAction *traceLogAct;
 		QAction *hexEditAct;
 		QAction *ppuViewAct;
@@ -254,24 +297,38 @@ class  consoleWin_t : public QMainWindow
 		QAction *recAsWavAct;
 		QAction *stopWavAct;
 		QAction *tasEditorAct;
+		QAction *boardControlAct;
+		// Speed menu entries other than Normal.
+		QList<QAction*> speedActs;
+		QAction *netPlayHostAct;
+		QAction *netPlayJoinAct;
+		QAction *netPlayDiscAct;
+		QAction *netPlayHostStatAct;
+		QAction *netPlayClientStatAct;
 		//QAction *aviHudAct;
 		//QAction *aviMsgAct;
 
 		QTimer  *gameTimer;
 		QColor   videoBgColor;
+		ColorMenuItem *bgColorMenuItem;
+		TextOverlayDisplay_t *textOverlayDisplay = nullptr;
+		QTemporaryDir *tempDir;
 
 		std::string errorMsg;
 		bool        errorMsgValid;
 		bool        closeRequested;
 		bool        recentRomMenuReset;
 		bool        firstResize;
-		bool        mainMenuEmuPauseSet;
-		bool        mainMenuEmuWasPaused;
-		bool        mainMenuPauseWhenActv;
+		std::map<QMenu *, std::unique_ptr<fceuScopedPause>> mainMenuPauses;
+		bool        gamePadMenuActive;
+		bool        menuAccessPauseEnabled;
 		bool        scrHandlerConnected;
 		bool        contextMenuEnable;
 		bool        soundUseGlobalFocus;
 		bool        autoHideMenuFullscreen;
+		bool        redrawVideoRequest;
+		std::atomic<bool> frameFinishPending{false};
+		std::atomic<bool> statusBarMsgRouted;
 
 		std::list <std::string*> romList;
 		std::vector <autoFireMenuAction*> afActList;
@@ -279,12 +336,8 @@ class  consoleWin_t : public QMainWindow
 
 		double       refreshRate;
 		unsigned int updateCounter;
-#ifdef WIN32
-		HWND   helpWin;
-#else
-		int    helpWin;
-#endif
 	protected:
+		bool event(QEvent *event) override;
 		void resizeEvent(QResizeEvent *event) override;
 		void closeEvent(QCloseEvent *event) override;
 		void keyPressEvent(QKeyEvent *event) override;
@@ -299,7 +352,10 @@ class  consoleWin_t : public QMainWindow
 	private:
 		void initHotKeys(void);
 		void initScreenHandler(void);
+		void winScreenChanged( QScreen *scr, bool showNotice );
 		void createMainMenu(void);
+		// True (and tells the user) when a tool is requested that hardcore mode does not allow.
+		bool hardcoreBlocked(void);
 		void buildRecentRomMenu(void);
 		void saveRecentRomMenu(void);
 		void clearRomList(void);
@@ -307,22 +363,40 @@ class  consoleWin_t : public QMainWindow
 		void changeState(int slot);
 		void saveState(int slot);
 		void loadState(int slot);
-		void transferVideoBuffer(void);
+		void transferVideoBuffer(bool allowRedraw);
 		void syncAutoFirePatternMenu(void);
 
-		std::string findHelpFile(void);
+		QString findLocalQtGuide(void);
+
+	public:
+	signals:
+		void romLoaded(void);
+		void romUnload(void);
+		void stateLoaded(void);
+		void nesResetOccurred(void);
+		void pauseToggled(bool state);
+		void cheatsChanged(void);
+		void paletteFileChanged(void);
+		void refreshRateChanged(double rate);
+		void statusMessageRequest(QString msg);
 
 	public slots:
 		void openDebugWindow(void);
 		void openHexEditor(void);
 		void openGamePadConfWin(void);
+		void openBoardControlWin(void);
 		void toggleFullscreen(void);
 		void toggleMenuVis(void);
+		void toggleStatusBar(bool checked);
+		void openROMFile(bool openedByGamepad = false);
+		void openGamePadMenu(void);
+		void showStatusMessage(QString msg);
 		void recordMovie(void);
 		void winResizeIx(int iScale);
+		void onNetPlayChange(void);
 	private slots:
+		void onHardcoreChanged(bool active);
 		void closeApp(void);
-		void openROMFile(void);
 		void loadNSF(void);
 		void loadStateFrom(void);
 		void saveStateAs(void);
@@ -342,12 +416,20 @@ class  consoleWin_t : public QMainWindow
 		void openPaletteConfWin(void);
 		void openGuiConfWin(void);
 		void openTimingConfWin(void);
+		void openStateRecorderConfWin(void);
 		void openPaletteEditorWin(void);
+		void openNetPlayHostWindow(void);
+		void openNetPlayJoinWindow(void);
+		void openNetPlayStatusWindow(void);
+		void closeNetPlaySession(void);
 		void openAviRiffViewer(void);
 		void openTimingStatWin(void);
+		void openProfilerWin(void);
 		void openMovieOptWin(void);
 		void openCodeDataLogger(void);
+		void openLuaDebugger(void);
 		void openTraceLogger(void);
+		void openFamilyKeyboard(void);
 		void toggleAutoResume(void);
 		void updatePeriodic(void);
 		void changeState0(void);
@@ -362,8 +444,12 @@ class  consoleWin_t : public QMainWindow
 		void changeState9(void);
 		void incrementState(void);
 		void decrementState(void);
+		void incrementStateBank(void);
+		void decrementStateBank(void);
 		void loadLua(void);
+		void loadJs(void);
 		void takeScreenShot(void);
+		void takeScreenShotLocalBuffer(void);
 		void prepareScreenShot(void);
 		void powerConsoleCB(void);
 		void consoleHardReset(void);
@@ -372,6 +458,7 @@ class  consoleWin_t : public QMainWindow
 		void toggleGameGenie(bool checked);
 		void loadGameGenieROM(void);
 		void loadMostRecentROM(void);
+		void clearRecentRomMenu(void);
 		void setRegionNTSC(void);
 		void setRegionPAL(void);
 		void setRegionDendy(void);
@@ -402,6 +489,7 @@ class  consoleWin_t : public QMainWindow
 		void stopMovie(void);
 		void playMovieFromBeginning(void);
 		void setCustomAutoFire(void);
+		void muteSoundVolume(void);
 		void incrSoundVolume(void);
 		void decrSoundVolume(void);
 		void toggleLagCounterDisplay(void);
@@ -414,6 +502,7 @@ class  consoleWin_t : public QMainWindow
 		void toggleBackground(void);
 		void toggleForeground(void);
 		void toggleFamKeyBrdEnable(void);
+		void toggleGlobalCheatEnable(void);
 		void saveState0(void);
 		void saveState1(void);
 		void saveState2(void);
@@ -434,6 +523,8 @@ class  consoleWin_t : public QMainWindow
 		void loadState7(void);
 		void loadState8(void);
 		void loadState9(void);
+		void loadPrevState(void);
+		void loadNextState(void);
 		void mainMenuOpen(void);
 		void mainMenuClose(void);
 		void warnAmbiguousShortcut( QShortcut*);
@@ -447,12 +538,14 @@ class  consoleWin_t : public QMainWindow
 		void wavRecordStart(void);
 		void wavRecordAsStart(void);
 		void wavRecordStop(void);
-		void winScreenChanged( QScreen *scr );
 		void winActiveChanged(void);
 		void emuFrameFinish(void);
 		void toggleMenuAutoHide(bool);
+		void toggleUseBgPaletteForVideo(bool);
 		void videoBgColorChanged( QColor &c );
 		void loadRomRequestCB( QString s );
+		void videoDriverDestroyed( QObject *obj );
+		void toggleMenuToolTips(bool);
 
 };
 

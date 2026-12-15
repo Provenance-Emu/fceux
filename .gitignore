@@ -1,3 +1,4 @@
+build
 /vc/defaultconfig/scmrev.h
 /vc/.vs
 /vc/vc14_bin_Debug
@@ -17,6 +18,7 @@
 /output/auxlib.lua
 /output/fceux.pdb
 /output/7z.dll
+/output/7z_64.dll
 /output/fceux.exe
 /output/fceux.exp
 /output/fceux.lib
@@ -26,6 +28,11 @@
 /vc/userconfig/scmrev.h
 /vc/fceux.zip
 /vc/fceux64.zip
+/vcpkg/vcpkg_installed
+__pycache__/
+
+# macOS junk
+.DS_Store
 
 # linux build output
 bin
@@ -43,4 +50,3 @@ fceux-net-server
 
 # typical CMake build directory
 /build
-.DS_Store

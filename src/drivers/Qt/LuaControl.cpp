@@ -27,10 +27,13 @@
 #include <Windows.h>
 #endif
 
-#include <QTextEdit>
+#include <QPlainTextEdit>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QSettings>
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <QThread>
 
 #include "../../fceu.h"
 
@@ -41,6 +44,8 @@
 #include "common/os_utils.h"
 
 #include "Qt/LuaControl.h"
+#include "Qt/LuaConsoleOutput.h"
+#include "Qt/LuaSourceDebugger.h"
 #include "Qt/main.h"
 #include "Qt/input.h"
 #include "Qt/config.h"
@@ -50,65 +55,13 @@
 
 static bool luaScriptRunning = false;
 static bool updateLuaDisplay = false;
-static bool openLuaKillMsgBox = false;
-static int luaKillMsgBoxRetVal = 0;
-
-struct luaConsoleOutputBuffer
-{
-	int head;
-	int tail;
-	int size;
-	char *buf;
-
-	luaConsoleOutputBuffer(void)
-	{
-		tail = head = 0;
-		size = 4096;
-
-		buf = (char *)malloc(size);
-	}
-
-	~luaConsoleOutputBuffer(void)
-	{
-		if (buf)
-		{
-			free(buf);
-			buf = NULL;
-		}
-	}
-
-	void addLine(const char *l)
-	{
-		int i = 0;
-		//printf("Adding Line %i: '%s'\n", head, l );
-		while (l[i] != 0)
-		{
-			buf[head] = l[i];
-			i++;
-
-			head = (head + 1) % size;
-
-			if (head == tail)
-			{
-				tail = (tail + 1) % size;
-			}
-		}
-	}
-
-	void clear(void)
-	{
-		tail = head = 0;
-	}
-};
-
-static luaConsoleOutputBuffer outBuf;
 
 static std::list<LuaControlDialog_t *> winList;
 
 static void updateLuaWindows(void);
 //----------------------------------------------------
 LuaControlDialog_t::LuaControlDialog_t(QWidget *parent)
-	: QDialog(parent, Qt::Window)
+	: QDialog(fceuToolWindowParent(parent), Qt::Window)
 {
 	QVBoxLayout *mainLayout;
 	QHBoxLayout *hbox;
@@ -134,8 +87,9 @@ LuaControlDialog_t::LuaControlDialog_t(QWidget *parent)
 	scriptPath->setClearButtonEnabled(true);
 	scriptArgs->setClearButtonEnabled(true);
 
-	luaOutput = new QTextEdit();
+	luaOutput = new QPlainTextEdit();
 	luaOutput->setReadOnly(true);
+	LuaConsoleAttachView(luaOutput);
 
 	hbox = new QHBoxLayout();
 
@@ -160,6 +114,14 @@ LuaControlDialog_t::LuaControlDialog_t(QWidget *parent)
 	hbox->addWidget(browseButton);
 	hbox->addWidget(stopButton);
 	hbox->addWidget(startButton);
+
+	debugButton = new QPushButton(tr("Debugger..."));
+#ifdef _S9XLUA_H
+	connect(debugButton, SIGNAL(clicked()), this, SLOT(openLuaDebugger(void)));
+#else
+	debugButton->setEnabled(false);
+#endif
+	hbox->addWidget(debugButton);
 
 	mainLayout->addWidget(lbl);
 	mainLayout->addWidget(scriptPath);
@@ -244,33 +206,11 @@ void LuaControlDialog_t::updatePeriodic(void)
 		updateLuaWindows();
 		updateLuaDisplay = false;
 	}
-
-	if (openLuaKillMsgBox)
-	{
-		openLuaKillMessageBox();
-		openLuaKillMsgBox = false;
-	}
 }
 //----------------------------------------------------
-void LuaControlDialog_t::openLuaKillMessageBox(void)
+void LuaConsoleClear(void)
 {
-	int ret;
-	QMessageBox msgBox(this);
-
-	luaKillMsgBoxRetVal = 0;
-
-	msgBox.setIcon(QMessageBox::Warning);
-	msgBox.setText(tr("The Lua script running has been running a long time.\nIt may have gone crazy. Kill it? (I won't ask again if you say No)\n"));
-	msgBox.setStandardButtons(QMessageBox::Yes);
-	msgBox.addButton(QMessageBox::No);
-	msgBox.setDefaultButton(QMessageBox::No);
-
-	ret = msgBox.exec();
-
-	if (ret == QMessageBox::Yes)
-	{
-		luaKillMsgBoxRetVal = 1;
-	}
+	LuaConsoleOutput::instance().clear();
 }
 //----------------------------------------------------
 void LuaControlDialog_t::openLuaScriptFile(void)
@@ -279,14 +219,14 @@ void LuaControlDialog_t::openLuaScriptFile(void)
 	int ret, useNativeFileDialogVal;
 	QString filename;
 	std::string last;
-	char dir[2048];
-	char exePath[2048];
-	const char *luaPath;
+	std::string dir;
+	const char *exePath = nullptr;
+	const char *luaPath = nullptr;
 	QFileDialog dialog(this, tr("Open LUA Script"));
 	QList<QUrl> urls;
 	QDir d;
 
-	fceuExecutablePath(exePath, sizeof(exePath));
+	exePath = fceuExecutablePath();
 
 	//urls = dialog.sidebarUrls();
 	urls << QUrl::fromLocalFile(QDir::rootPath());
@@ -381,7 +321,7 @@ void LuaControlDialog_t::openLuaScriptFile(void)
 
 	getDirFromFile(last.c_str(), dir);
 
-	dialog.setDirectory(tr(dir));
+	dialog.setDirectory(tr(dir.c_str()));
 
 	// Check config option to use native file dialog or not
 	g_config->getOption("SDL.UseNativeFileDialog", &useNativeFileDialogVal);
@@ -406,9 +346,9 @@ void LuaControlDialog_t::openLuaScriptFile(void)
 	{
 		return;
 	}
-	qDebug() << "selected file path : " << filename.toUtf8();
+	qDebug() << "selected file path : " << filename.toLocal8Bit();
 
-	g_config->setOption("SDL.LastLoadLua", filename.toStdString().c_str());
+	g_config->setOption("SDL.LastLoadLua", filename.toLocal8Bit().constData());
 
 	scriptPath->setText(filename);
 
@@ -418,32 +358,38 @@ void LuaControlDialog_t::openLuaScriptFile(void)
 void LuaControlDialog_t::startLuaScript(void)
 {
 #ifdef _S9XLUA_H
-	outBuf.clear();
-	FCEU_WRAPPER_LOCK();
-	if (0 == FCEU_LoadLuaCode(scriptPath->text().toStdString().c_str(), scriptArgs->text().toStdString().c_str()))
+	LuaConsoleClear();
 	{
-		char error_msg[2048];
-		sprintf( error_msg, "Error: Could not open the selected lua script: '%s'\n", scriptPath->text().toStdString().c_str());
-		FCEUD_PrintError(error_msg);
+		FCEU_WRAPPER_SCOPED_LOCK();
+		if (0 == FCEU_LoadLuaCode(scriptPath->text().toLocal8Bit().constData(), scriptArgs->text().toLocal8Bit().constData()))
+		{
+			char error_msg[2048];
+			snprintf( error_msg, sizeof(error_msg), "Error: Could not open the selected lua script: '%s'\n", scriptPath->text().toLocal8Bit().constData());
+			FCEUD_PrintError(error_msg);
+		}
 	}
-	FCEU_WRAPPER_UNLOCK();
 #endif
 }
 //----------------------------------------------------
 void LuaControlDialog_t::stopLuaScript(void)
 {
 #ifdef _S9XLUA_H
-	FCEU_WRAPPER_LOCK();
-	FCEU_LuaStop();
-	FCEU_WRAPPER_UNLOCK();
+	{
+		FCEU_WRAPPER_SCOPED_LOCK();
+		FCEU_LuaStop();
+	}
+#endif
+}
+//----------------------------------------------------
+void LuaControlDialog_t::openLuaDebugger(void)
+{
+#ifdef _S9XLUA_H
+	openLuaSourceDebugger(this->parentWidget(), scriptPath->text());
 #endif
 }
 //----------------------------------------------------
 void LuaControlDialog_t::refreshState(void)
 {
-	int i;
-	std::string luaOutputText;
-
 	if (luaScriptRunning)
 	{
 		stopButton->setEnabled(true);
@@ -454,19 +400,6 @@ void LuaControlDialog_t::refreshState(void)
 		stopButton->setEnabled(false);
 		startButton->setText(tr("Start"));
 	}
-
-	i = outBuf.tail;
-
-	while (i != outBuf.head)
-	{
-		luaOutputText.append(1, outBuf.buf[i]);
-
-		i = (i + 1) % outBuf.size;
-	}
-
-	luaOutput->setText(luaOutputText.c_str());
-
-	luaOutput->moveCursor(QTextCursor::End);
 }
 //----------------------------------------------------
 static void updateLuaWindows(void)
@@ -501,16 +434,10 @@ void PrintToWindowConsole(intptr_t hDlgAsInt, const char *str)
 {
 	//printf("%s\n", str );
 
-	outBuf.addLine(str);
-
-	updateLuaDisplay = true;
+	LuaConsoleOutput::instance().append(str);
 }
 //----------------------------------------------------
-#ifdef WIN32
-int LuaPrintfToWindowConsole(_In_z_ _Printf_format_string_ const char *format, ...)
-#else
-int LuaPrintfToWindowConsole(const char *__restrict format, ...) throw()
-#endif
+int LuaPrintfToWindowConsole( __FCEU_PRINTF_FORMAT const char * format, ...)
 {
 	int retval;
 	va_list args;
@@ -521,25 +448,24 @@ int LuaPrintfToWindowConsole(const char *__restrict format, ...) throw()
 
 	msg[sizeof(msg) - 1] = 0;
 
-	outBuf.addLine(msg);
-
-	updateLuaDisplay = true;
+	LuaConsoleOutput::instance().append(msg);
 
 	return (retval);
 };
 //----------------------------------------------------
-int LuaKillMessageBox(void)
+// Called from the Lua hook while a script runs a long time without returning
+// to the emulator, so the GUI stays responsive (e.g. the Stop button works).
+void LuaYieldToGui(void)
 {
-	//printf("Kill Lua Prompted\n");
-	luaKillMsgBoxRetVal = 0;
-
-	openLuaKillMsgBox = true;
-
-	while (openLuaKillMsgBox)
+	if (QThread::currentThread() == QCoreApplication::instance()->thread())
 	{
-		msleep(100);
+		// The script was started from the GUI thread (before its first
+		// emu.frameadvance), so run the GUI's pending events here.
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
 	}
-
-	return luaKillMsgBoxRetVal;
+	else
+	{
+		fceuWrapperYieldLock();
+	}
 }
 //----------------------------------------------------

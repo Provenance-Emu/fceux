@@ -67,6 +67,7 @@ HotKeyConfDialog_t::HotKeyConfDialog_t(QWidget *parent)
 	item->setTextAlignment(1, Qt::AlignCenter);
 
 	tree->setHeaderItem(item);
+	tree->setToolTip(tr("Select a hotkey command and press Enter or double-click to assign a key. The Key column shows its current binding."));
 
 	tree->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 
@@ -86,6 +87,7 @@ HotKeyConfDialog_t::HotKeyConfDialog_t(QWidget *parent)
 	mainLayout->addWidget(tree);
 
 	resetDefaults = new QPushButton( tr("Restore Defaults") );
+	resetDefaults->setToolTip(tr("Restore the default key bindings for all hotkey commands."));
 	resetDefaults->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
 	connect(resetDefaults, SIGNAL(clicked(void)), this, SLOT(resetDefaultsCB(void)));
 
@@ -104,12 +106,12 @@ HotKeyConfDialog_t::HotKeyConfDialog_t(QWidget *parent)
 //----------------------------------------------------------------------------
 HotKeyConfDialog_t::~HotKeyConfDialog_t(void)
 {
-	printf("Destroy Hot Key Config Window\n");
+	//printf("Destroy Hot Key Config Window\n");
 }
 //----------------------------------------------------------------------------
 void HotKeyConfDialog_t::closeEvent(QCloseEvent *event)
 {
-	printf("Hot Key Close Window Event\n");
+	//printf("Hot Key Close Window Event\n");
 	done(0);
 	deleteLater();
 	event->accept();
@@ -326,16 +328,18 @@ HotKeyConfSetDialog_t::HotKeyConfSetDialog_t( int discardNum, HotKeyConfTreeItem
 	keySeqText = new QLineEdit();
 	keySeqText->setReadOnly(true);
 	keySeqText->setText( tr("Press a Key") );
+	keySeqText->setToolTip(tr("Press the key or key combination to assign. Modifier keys alone are not accepted."));
 
 	mainLayout->addWidget(keySeqText);
 
 	mainLayout->addLayout( hbox );
 
 	clearButton = new QPushButton( tr("Clear") );
-	   okButton = new QPushButton( tr("Ok") );
+	clearButton->setToolTip(tr("Remove the current key binding."));
+	   okButton = new QPushButton( tr("Close") );
 
 	clearButton->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
-	   okButton->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
+	   okButton->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));
 
 	hbox->addWidget( clearButton );
 	hbox->addWidget( okButton    );
@@ -442,7 +446,7 @@ void HotKeyConfSetDialog_t::assignHotkey(QKeyEvent *event)
 			(k == SDLK_LGUI) || (k == SDLK_RGUI) ||
 			(k == SDLK_CAPSLOCK);
 
-	//printf("Assign: '%s' %i  0x%08x\n", ks.toString().toStdString().c_str(), event->key(), event->key() );
+	//printf("Assign: '%s' %i  0x%08x\n", ks.toString().toLocal8Bit().constData(), event->key(), event->key() );
 
 	if ((k != SDLK_UNKNOWN) && !keyIsModifier)
 	{
@@ -452,7 +456,7 @@ void HotKeyConfSetDialog_t::assignHotkey(QKeyEvent *event)
 
 		confName = prefix + Hotkeys[item->hkIdx].getConfigName();
 
-		keyText = ks.toString().toStdString();
+		keyText = ks.toString().toLocal8Bit().constData();
 
 		g_config->setOption( confName, keyText);
 
@@ -483,7 +487,7 @@ void HotKeyConfSetDialog_t::cleanButtonCB(void)
 
 	if ( item )
 	{
-		item->setText(1, tr(""));
+		item->setText(1, QStringLiteral(""));
 	}
 
 	done(0);

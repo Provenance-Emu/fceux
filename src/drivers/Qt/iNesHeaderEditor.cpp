@@ -43,6 +43,7 @@
 #include "Qt/keyscan.h"
 #include "Qt/fceuWrapper.h"
 #include "Qt/iNesHeaderEditor.h"
+#include "Qt/WindowLayoutManager.h"
 #include "Qt/ConsoleUtilities.h"
 
 extern BMAPPINGLocal bmap[];
@@ -189,7 +190,7 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
     fontCharWidth = fm.width(QLatin1Char('2'));
 #endif
 
-	setWindowTitle("iNES Header Editor");
+	setWindowTitle("NES Header Editor");
 
 	//resize( 512, 512 );
 
@@ -197,7 +198,7 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 	hdrLayout  = new QVBoxLayout();
 	hbox1      = new QHBoxLayout();
 	hbox       = new QHBoxLayout();
-	hdrBox     = new QGroupBox( tr("iNES Header") );
+	hdrBox     = new QGroupBox( tr("NES Header") );
 	box        = new QGroupBox( tr("Version:") );
 
 	mainLayout->addWidget( hdrBox );
@@ -238,13 +239,13 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 
 	for (i = 0; bmap[i].init; ++i)
 	{
-		sprintf(stmp, "%d %s", bmap[i].number, bmap[i].name);
+		snprintf(stmp, sizeof(stmp), "%d %s", bmap[i].number, bmap[i].name);
 		
-		mapperComboBox->addItem( tr(stmp), i );
+		mapperComboBox->addItem( tr(stmp), bmap[i].number );
 	}
 	hdrLayout->addLayout( hbox1 );
 
-	box   = new QGroupBox( tr("PRG") );
+	box   = new QGroupBox( QStringLiteral("PRG") );
 	grid  = new QGridLayout();
 
 	box->setLayout( grid );
@@ -269,7 +270,7 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 	hbox->addWidget( prgNvRamBox, 0, Qt::AlignLeft );
 	hbox->addWidget( battNvRamBox, 0, Qt::AlignRight );
 
-	box   = new QGroupBox( tr("CHR") );
+	box   = new QGroupBox( QStringLiteral("CHR") );
 	grid  = new QGridLayout();
 
 	box->setLayout( grid );
@@ -307,25 +308,25 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 		if (size >= 1024 << 3)
 		{
 			// The size of CHR ROM must be multiple of 8KB
-			sprintf( stmp, "%d KB", size / 1024);
+			snprintf( stmp, sizeof(stmp), "%d KB", size / 1024);
 			chrRomBox->addItem( tr(stmp), size );
 
 			// The size of PRG ROM must be multiple of 16KB
 			if (size >= 1024 * 16)
 			{
 				// PRG ROM
-				sprintf(stmp, "%d KB", size / 1024);
+				snprintf(stmp, sizeof(stmp), "%d KB", size / 1024);
 				prgRomBox->addItem( tr(stmp), size );
 			}
 		}
 		
 		if (size >= 1024)
 		{
-			sprintf( stmp, "%d KB", size / 1024);
+			snprintf( stmp, sizeof(stmp), "%d KB", size / 1024);
 		}
 		else
 		{
-			sprintf( stmp, "%d B", size);
+			snprintf( stmp, sizeof(stmp), "%d B", size);
 		}
 
 		prgRamBox->addItem( tr(stmp), size );
@@ -354,7 +355,7 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 	trainerCBox = new QCheckBox( tr("Trainer") );
 	iNesUnOfBox = new QCheckBox( tr("iNES 1.0 Unofficial Properties") );
 
-	connect( iNesUnOfBox, SIGNAL(stateChanged(int)), this, SLOT(unofficialStateChange(int)) );
+	connect( iNesUnOfBox, SIGNAL(toggled(bool)), this, SLOT(unofficialStateChange(bool)) );
 
 	box = new QGroupBox( tr("Mirroring:") );
 	box->setLayout( vbox );
@@ -374,8 +375,8 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 	box->setLayout( vbox );
 	vbox2->addWidget( box );
 
-	ntscRegionBtn  = new QRadioButton( tr("NTSC") );
-	palRegionBtn   = new QRadioButton( tr("PAL") );
+	ntscRegionBtn  = new QRadioButton( QStringLiteral("NTSC") );
+	palRegionBtn   = new QRadioButton( QStringLiteral("PAL") );
 	dendyRegionBtn = new QRadioButton( tr("Dendy") );
 	dualRegionBtn  = new QRadioButton( tr("Dual") );
 
@@ -388,8 +389,8 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 	iNesBusCfltBox = new QCheckBox( tr("Bus Conflict") );
 	iNesPrgRamBox  = new QCheckBox( tr("PRG RAM Exists") );
 
-	connect( iNesPrgRamBox , SIGNAL(stateChanged(int)), this, SLOT(unofficialPrgRamStateChange(int)) );
-	connect( iNesDualRegBox, SIGNAL(stateChanged(int)), this, SLOT(unofficialDualRegionStateChange(int)) );
+	connect( iNesPrgRamBox , SIGNAL(toggled(bool)), this, SLOT(unofficialPrgRamStateChange(bool)) );
+	connect( iNesDualRegBox, SIGNAL(toggled(bool)), this, SLOT(unofficialDualRegionStateChange(bool)) );
 
 	iNesUnOfGroupBox = new QGroupBox( tr("iNES 1.0 Unofficial Properties:") );
 	vbox = new QVBoxLayout();
@@ -533,12 +534,22 @@ iNesHeaderEditor_t::iNesHeaderEditor_t(QWidget *parent)
 
 	initOK = true;
 
-	restoreGeometry(settings.value("iNesHeaderWindow/geometry").toByteArray());
+	WindowLayoutManager *layoutMgr = WindowLayoutManager::instance();
+
+	layoutMgr->registerWindow( this, "NesHeaderEditor" );
+
+	if ( !layoutMgr->restorePendingLayout( this ) )
+	{
+		restoreGeometry(settings.value("iNesHeaderWindow/geometry").toByteArray());
+	}
 }
 //----------------------------------------------------------------------------
 iNesHeaderEditor_t::~iNesHeaderEditor_t(void)
 {
 	QSettings settings;
+
+	WindowLayoutManager::instance()->unregisterWindow( this );
+
 	//printf("Destroy Header Editor Config Window\n");
 
 	if ( iNesHdr )
@@ -550,7 +561,7 @@ iNesHeaderEditor_t::~iNesHeaderEditor_t(void)
 //----------------------------------------------------------------------------
 void iNesHeaderEditor_t::closeEvent(QCloseEvent *event)
 {
-	//printf("iNES Header Editor Close Window Event\n");
+	//printf("NES Header Editor Close Window Event\n");
 	done(0);
 	deleteLater();
 	event->accept();
@@ -615,19 +626,19 @@ void iNesHeaderEditor_t::extSysClicked(bool checked)
 	ToggleExtendSystemList(true);
 }
 //----------------------------------------------------------------------------
-void iNesHeaderEditor_t::unofficialStateChange(int state)
+void iNesHeaderEditor_t::unofficialStateChange(bool state)
 {
-	ToggleUnofficialPropertiesEnabled( iNes2Btn->isChecked(), state != Qt::Unchecked );
+	ToggleUnofficialPropertiesEnabled( iNes2Btn->isChecked(), state );
 }
 //----------------------------------------------------------------------------
-void iNesHeaderEditor_t::unofficialPrgRamStateChange(int state)
+void iNesHeaderEditor_t::unofficialPrgRamStateChange(bool state)
 {
-	ToggleUnofficialPrgRamPresent( false, true, state != Qt::Unchecked );
+	ToggleUnofficialPrgRamPresent( false, true, state );
 }
 //----------------------------------------------------------------------------
-void iNesHeaderEditor_t::unofficialDualRegionStateChange(int state)
+void iNesHeaderEditor_t::unofficialDualRegionStateChange(bool state)
 {
-	ToggleUnofficialExtraRegionCode( false, true, state != Qt::Unchecked );
+	ToggleUnofficialExtraRegionCode( false, true, state );
 }
 //----------------------------------------------------------------------------
 void iNesHeaderEditor_t::showErrorMsgWindow(const char *str)
@@ -695,27 +706,27 @@ bool iNesHeaderEditor_t::loadHeader(iNES_HEADER* header)
 		{
 			case errors::OPEN_FAILED:
 			{
-				char buf[2200];
-				sprintf(buf, "Error opening %s!", LoadedRomFName);
+				char buf[5120];
+				snprintf(buf, sizeof(buf), "Error opening %s!", LoadedRomFName);
 				showErrorMsgWindow( buf );
 				break;
 			}
 			case errors::INVALID_HEADER:
-				//MessageBox(parent, "Invalid iNES header.", "iNES Header Editor", MB_OK | MB_ICONERROR);
-				showErrorMsgWindow( "Invalid iNES header." );
+				//MessageBox(parent, "Invalid NES header.", "NES Header Editor", MB_OK | MB_ICONERROR);
+				showErrorMsgWindow( "Invalid NES header." );
 				break;
 			case errors::FDS_HEADER:
-				//MessageBox(parent, "Editing header of an FDS file is not supported.", "iNES Header Editor", MB_OK | MB_ICONERROR);
+				//MessageBox(parent, "Editing header of an FDS file is not supported.", "NES Header Editor", MB_OK | MB_ICONERROR);
 				showErrorMsgWindow("Editing header of an FDS file is not supported.");
 				break;
 			case errors::UNIF_HEADER:
-				//MessageBox(parent, "Editing header of a UNIF file is not supported.", "iNES Header Editor", MB_OK | MB_ICONERROR);
+				//MessageBox(parent, "Editing header of a UNIF file is not supported.", "NES Header Editor", MB_OK | MB_ICONERROR);
 				showErrorMsgWindow("Editing header of a UNIF file is not supported.");
 				break;
 			case errors::NSF_HEADER:
 //			case errors::NSF2_HEADER:
 //			case errors::NSFE_HEADER:
-				//MessageBox(parent, "Editing header of an NSF file is not supported.", "iNES Header Editor", MB_OK | MB_ICONERROR);
+				//MessageBox(parent, "Editing header of an NSF file is not supported.", "NES Header Editor", MB_OK | MB_ICONERROR);
 				showErrorMsgWindow("Editing header of an NSF file is not supported.");
 				break;
 		}
@@ -737,8 +748,9 @@ bool iNesHeaderEditor_t::SaveINESFile(const char* path, iNES_HEADER* header)
 	FCEUFILE* source = FCEU_fopen(LoadedRomFName, NULL, "rb", 0, -1, ext);
 	if (!source)
 	{
-		sprintf(buf, "Opening source file %s failed.", LoadedRomFName);
-		showErrorMsgWindow(buf);
+		char msg[5120];
+		snprintf(msg, sizeof(msg), "Opening source file %s failed.", LoadedRomFName);
+		showErrorMsgWindow(msg);
 		return false;
 	}
 
@@ -746,8 +758,9 @@ bool iNesHeaderEditor_t::SaveINESFile(const char* path, iNES_HEADER* header)
 	FILE* target = FCEUD_UTF8fopen(path, "wb");
 	if (!target)
 	{
-		sprintf(buf, "Creating target file %s failed.", path);
-		showErrorMsgWindow(buf);
+		char msg[5120];
+		snprintf(msg, sizeof(msg), "Creating target file %s failed.", path);
+		showErrorMsgWindow(msg);
 		return false;
 	}
 
@@ -776,7 +789,7 @@ bool iNesHeaderEditor_t::openFile(void)
 	int ret, useNativeFileDialogVal;
 	QString filename;
 	std::string last;
-	char dir[512];
+	std::string dir;
 	QFileDialog  dialog(this, tr("Open NES File") );
 
 	const QStringList filters(
@@ -797,7 +810,7 @@ bool iNesHeaderEditor_t::openFile(void)
 
 	getDirFromFile( last.c_str(), dir );
 
-	dialog.setDirectory( tr(dir) );
+	dialog.setDirectory( tr(dir.c_str()) );
 
 	// Check config option to use native file dialog or not
 	g_config->getOption ("SDL.UseNativeFileDialog", &useNativeFileDialogVal);
@@ -821,11 +834,12 @@ bool iNesHeaderEditor_t::openFile(void)
    {
       return false;
    }
-	qDebug() << "selected file path : " << filename.toUtf8();
+	qDebug() << "selected file path : " << filename.toLocal8Bit();
 
 	if ( GameInfo == NULL )
 	{
-		strcpy( LoadedRomFName, filename.toStdString().c_str() );
+		strncpy( LoadedRomFName, filename.toLocal8Bit().constData(), sizeof(LoadedRomFName)-1 );
+		LoadedRomFName[sizeof(LoadedRomFName)-1] = 0;
 	}
 
    return true;
@@ -836,7 +850,7 @@ void iNesHeaderEditor_t::saveFileAs(void)
 	int ret, useNativeFileDialogVal;
 	QString filename;
 	std::string last;
-	char dir[512];
+	std::string dir;
 	QFileDialog  dialog(this, tr("Save iNES File") );
 
 	dialog.setFileMode(QFileDialog::AnyFile);
@@ -846,11 +860,11 @@ void iNesHeaderEditor_t::saveFileAs(void)
 	dialog.setViewMode(QFileDialog::List);
 	dialog.setFilter( QDir::AllEntries | QDir::AllDirs | QDir::Hidden );
 	dialog.setLabelText( QFileDialog::Accept, tr("Save") );
-	dialog.setDefaultSuffix( tr(".nes") );
+	dialog.setDefaultSuffix( QStringLiteral(".nes") );
 
 	getDirFromFile( LoadedRomFName, dir );
 
-	dialog.setDirectory( tr(dir) );
+	dialog.setDirectory( tr(dir.c_str()) );
 
 	// Check config option to use native file dialog or not
 	g_config->getOption ("SDL.UseNativeFileDialog", &useNativeFileDialogVal);
@@ -874,11 +888,11 @@ void iNesHeaderEditor_t::saveFileAs(void)
    {
       return;
    }
-	qDebug() << "selected file path : " << filename.toUtf8();
+	qDebug() << "selected file path : " << filename.toLocal8Bit();
 
 	WriteHeaderData( iNesHdr );
 
-	if ( SaveINESFile( filename.toStdString().c_str(), iNesHdr ) )
+	if ( SaveINESFile( filename.toLocal8Bit().constData(), iNesHdr ) )
 	{
 		// Error
 	}
@@ -904,10 +918,24 @@ void iNesHeaderEditor_t::setHeaderData(iNES_HEADER* header)
 	{
 		mapper |= (header->ROM_type3 & 0x0F) << 8;
 	}
-	mapperComboBox->setCurrentIndex( mapper );
+	for (i=0; i<mapperComboBox->count(); i++)
+	{
+		if ( mapperComboBox->itemData(i).toInt() > mapper )
+		{
+			snprintf( buf, sizeof(buf), "%i Unknown/unsupported", i);
+			mapperComboBox->insertItem( i, tr(buf), mapper);
+			mapperComboBox->setCurrentIndex(i);
+			break;
+		}
+		else if ( mapperComboBox->itemData(i).toInt() == mapper )
+		{
+			mapperComboBox->setCurrentIndex(i);
+			break;
+		}
+	}
 
 	// Sub Mapper
-	sprintf(buf, "%d", ines20 ? header->ROM_type3 >> 4 : 0);
+	snprintf(buf, sizeof(buf), "%d", ines20 ? header->ROM_type3 >> 4 : 0);
 
 	mapperSubEdit->setText( tr(buf) );
 
@@ -1183,7 +1211,7 @@ void iNesHeaderEditor_t::setHeaderData(iNES_HEADER* header)
 	}
 
 	// Input Device:
-	int input = header->reserved[1] & 0x3F;
+	int input = header->expansion & 0x3F;
 	for (i=0; i<inputDevBox->count(); i++)
 	{
 		if ( inputDevBox->itemData(i).toInt() == input )
@@ -1193,7 +1221,7 @@ void iNesHeaderEditor_t::setHeaderData(iNES_HEADER* header)
 	}
 
 	// Miscellaneous ROM Area(s)
-	sprintf(buf, "%d", header->reserved[0] & 3);
+	snprintf(buf, sizeof(buf), "%d", header->misc_roms & 3);
 	miscRomsEdit->setText( tr(buf) );
 
 	// Trainer
@@ -1381,7 +1409,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 			}
 			else
 			{
-				sprintf(buf, "Error: Mapper# should be less than %d in iNES %d.0 format.", 256, 1);
+				snprintf(buf, sizeof(buf), "Error: Mapper# should be less than %d in iNES %d.0 format.", 256, 1);
 				showErrorMsgWindow(buf);
 				return false;
 			}
@@ -1389,7 +1417,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 	}
 	else 
 	{
-		sprintf(buf, "Mapper# should be less than %d in iNES %d.0 format.", 4096, 2);
+		snprintf(buf, sizeof(buf), "Mapper# should be less than %d in iNES %d.0 format.", 4096, 2);
 		showErrorMsgWindow(buf);
 		return false;
 	}
@@ -1397,7 +1425,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 	// Sub mapper
 	if (ines20) 
 	{
-		strcpy( buf, mapperSubEdit->text().toStdString().c_str() );
+		strcpy( buf, mapperSubEdit->text().toLocal8Bit().constData() );
 		int submapper;
 		if (sscanf(buf, "%d", &submapper) > 0)
 		{
@@ -1466,13 +1494,13 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 						char buf2[64];
 						if (result % 1024 != 0)
 						{
-							sprintf(buf2, "%dB", result);
+							snprintf(buf2, sizeof(buf2), "%dB", result);
 						}
 						else
 						{
-							sprintf(buf2, "%dKB", result / 1024);
+							snprintf(buf2, sizeof(buf2), "%dKB", result / 1024);
 						}
-						sprintf(buf, "PRG ROM size you entered is invalid in iNES 2.0, do you want to set to its nearest value %s?", buf2);
+						snprintf(buf, sizeof(buf), "PRG ROM size you entered is invalid in iNES 2.0, do you want to set to its nearest value %s?", buf2);
 						showErrorMsgWindow(buf);
 						//if (MessageBox(hwnd, buf, "Error", MB_YESNO | MB_ICONERROR) == IDYES)
 						//{
@@ -1674,13 +1702,13 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 						char buf2[64];
 						if (result % 1024 != 0)
 						{
-							sprintf(buf2, "%dB", result);
+							snprintf(buf2, sizeof(buf2), "%dB", result);
 						}
 						else
 						{
-							sprintf(buf2, "%dKB", result / 1024);
+							snprintf(buf2, sizeof(buf2), "%dKB", result / 1024);
 						}
-						sprintf(buf, "CHR ROM size you entered is invalid in iNES 2.0, do you want to set to its nearest value %s?", buf2);
+						snprintf(buf, sizeof(buf), "CHR ROM size you entered is invalid in iNES 2.0, do you want to set to its nearest value %s?", buf2);
 						showErrorMsgWindow(buf);
 						//if (MessageBox(hwnd, buf, "Error", MB_YESNO | MB_ICONERROR) == IDYES)
 						//	SetDlgItemText(hwnd, IDC_CHRROM_COMBO, buf2);
@@ -1906,7 +1934,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 		int input = inputDevBox->itemData(idx).toInt();
 		if (input <= 0x3F)
 		{
-			_header.reserved[1] |= input & 0x3F;
+			_header.expansion |= input & 0x3F;
 		}
 		else
 		{
@@ -1918,7 +1946,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 	// Miscellanous ROM(s)
 	if (ines20)
 	{
-		strcpy( buf, miscRomsEdit->text().toStdString().c_str() );
+		strcpy( buf, miscRomsEdit->text().toLocal8Bit().constData() );
 		int misc_roms = 0;
 		if (sscanf(buf, "%d", &misc_roms) < 1)
 		{
@@ -1930,7 +1958,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 			showErrorMsgWindow("Miscellaneous ROM(s) count has exceeded the limit of iNES 2.0 (3)");
 			return false;
 		}
-		_header.reserved[0] |= misc_roms & 3;
+		_header.misc_roms |= misc_roms & 3;
 	}
 
 	// iNES 1.0 unofficial properties
@@ -1969,7 +1997,7 @@ bool iNesHeaderEditor_t::WriteHeaderData(iNES_HEADER* header)
 		int ret;
 		QMessageBox msgBox(this);
 
-		sprintf(buf, "FCEUX doesn't support iNES Mapper# %d, this is not a serious problem, but the ROM will not be run in FCEUX properly.\nDo you want to continue?", mapper);
+		snprintf(buf, sizeof(buf), "FCEUX doesn't support iNES Mapper# %d, this is not a serious problem, but the ROM will not be run in FCEUX properly.\nDo you want to continue?", mapper);
 
 		msgBox.setIcon( QMessageBox::Warning );
 		msgBox.setText( tr(buf) );
@@ -2008,7 +2036,7 @@ void iNesHeaderEditor_t::printHeader(iNES_HEADER* _header)
 	printf("%02X ", _header->VRAM_size);
 	printf("%02X ", _header->TV_system);
 	printf("%02X ", _header->VS_hardware);
-	printf("%02X ", _header->reserved[0]);
-	printf("%02X\n", _header->reserved[1]);
+	printf("%02X ", _header->misc_roms);
+	printf("%02X\n", _header->expansion);
 }
 //----------------------------------------------------------------------------

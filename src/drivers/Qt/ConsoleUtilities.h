@@ -2,22 +2,27 @@
 
 #pragma once
 
+#include <string>
+
 #include <QColor>
 #include <QTimer>
 #include <QValidator>
 #include <QDialog>
 #include <QHelpEvent>
+#include <QComboBox>
 #include <QCheckBox>
 
-int  getDirFromFile( const char *path, char *dir );
+class QBoxLayout;
+
+int  getDirFromFile( const char *path, std::string &dir );
 
 const char *getRomFile( void );
 
-int getFileBaseName( const char *filepath, char *base, char *suffix = NULL );
+int getFileBaseName( const char *filepath, char *base, char *suffix = nullptr );
 
-int parseFilepath( const char *filepath, char *dir, char *base, char *suffix = NULL );
+int parseFilepath( const char *filepath, std::string *dir, std::string *base = nullptr, std::string *suffix = nullptr );
 
-int fceuExecutablePath( char *outputPath, int outputSize );
+const char *fceuExecutablePath(void);
 
 int fceuLoadConfigColor( const char *confName, QColor *color );
 
@@ -91,3 +96,13 @@ class QCheckBoxRO : public QCheckBox
 QString fceuGetOpcodeToolTip( uint8_t *opcode, int size );
 
 QDialog *fceuCustomToolTipShow( const QPoint &globalPos, QDialog *popup );
+
+//----------------------------------------------------
+// Returns the parent to use for a top level tool window. Returns nullptr when the
+// user has enabled separate taskbar entries for tool windows.
+QWidget *fceuToolWindowParent( QWidget *parent );
+//----------------------------------------------------
+void  setCheckBoxFromProperty( QCheckBox *cbx, const char *property );
+void  setComboBoxFromProperty( QComboBox *cbx, const char *property );
+void  setComboBoxFromValue( QComboBox *cbx, int pval );
+void  addWhatsThisButton( QBoxLayout *layout, QWidget *parent );

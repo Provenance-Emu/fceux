@@ -29,7 +29,7 @@ public:
 	~InputConfDialog_t(void);
 
 protected:
-	void closeEvent(QCloseEvent *event);
+	void closeEvent(QCloseEvent *event) override;
 
 	QTimer *inputTimer;
 	QCheckBox *fourScoreEna;
@@ -43,6 +43,7 @@ protected:
 	QComboBox *expPortComboxBox;
 	QPushButton *loadConfigButton;
 	QPushButton *saveConfigButton;
+	QComboBox* newDeviceOptionBox;
 
 	int curNesInput[3];
 	int usrNesInput[3];
@@ -58,12 +59,14 @@ public slots:
 private slots:
 	void port1Configure(void);
 	void port2Configure(void);
+	void expPortConfigure(void);
 	void port1Select(int index);
 	void port2Select(int index);
 	void expSelect(int index);
-	void fourScoreChanged(int state);
-	void port2MicChanged(int state);
-	void autoPresetChanged(int state);
+	void newDeviceSettingsChange(int index);
+	void fourScoreChanged(bool state);
+	void port2MicChanged(bool state);
+	void autoPresetChanged(bool state);
 	void openLoadPresetFile(void);
 	void openSavePresetFile(void);
 	void updatePeriodic(void);

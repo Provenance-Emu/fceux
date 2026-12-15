@@ -148,104 +148,107 @@ span.rvts25
 span.rvts26
 {
  font-size: 18pt;
- text-decoration: underline;
+ font-family: 'Times New Roman', 'Times', serif;
+ font-weight: bold;
+ color: #000000;
 }
 span.rvts27
 {
- font-size: 20pt;
+ font-size: 14pt;
+ font-family: 'Times New Roman', 'Times', serif;
  font-weight: bold;
+ color: #000000;
 }
 span.rvts28
-{
- font-size: 16pt;
- font-weight: bold;
-}
-span.rvts29
 {
  font-size: 12pt;
  font-family: 'Times New Roman', 'Times', serif;
  color: #000000;
  background-color: #ffffff;
 }
+span.rvts29
+{
+ font-size: 18pt;
+ text-decoration: underline;
+}
 span.rvts30
 {
  font-size: 12pt;
  font-family: 'Times New Roman', 'Times', serif;
+ color: #000000;
 }
 span.rvts31
 {
+ font-size: 12pt;
+ font-family: 'Times New Roman', 'Times', serif;
+ font-weight: bold;
  color: #000000;
 }
 span.rvts32
 {
- font-size: 16pt;
+ font-family: 'Courier New', 'Courier', monospace;
  color: #000000;
+ background-color: #ffffff;
 }
 span.rvts33
 {
- font-size: 14pt;
- color: #000000;
+ font-size: 20pt;
+ font-weight: bold;
 }
 span.rvts34
 {
- font-size: 12pt;
- color: #000000;
+ font-size: 16pt;
+ font-weight: bold;
 }
 span.rvts35
 {
  font-size: 12pt;
  font-family: 'Times New Roman', 'Times', serif;
- color: #000000;
 }
 span.rvts36
 {
+ color: #000000;
 }
 span.rvts37
 {
- font-size: 14pt;
+ font-size: 16pt;
+ color: #000000;
 }
 span.rvts38
 {
- font-size: 16pt;
+ font-size: 14pt;
+ color: #000000;
 }
-a.rvts39, span.rvts39
+span.rvts39
 {
- color: #0000ff;
- text-decoration: underline;
+ font-size: 12pt;
+ color: #000000;
 }
-a.rvts39:hover
+span.rvts40
 {
- color: #0000ff;
-}
-a.rvts40, span.rvts40
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts40:hover
-{
- color: #0000ff;
+ font-size: 12pt;
+ font-family: 'Times New Roman', 'Times', serif;
+ color: #000000;
 }
 span.rvts41
 {
+}
+span.rvts42
+{
+ font-size: 14pt;
+}
+span.rvts43
+{
  font-size: 16pt;
 }
-a.rvts42, span.rvts42
+a.rvts44, span.rvts44
 {
  color: #0000ff;
  text-decoration: underline;
 }
-a.rvts42:hover
+a.rvts44:hover
 {
  color: #0000ff;
-}
-span.rvts43
-{
- font-family: 'Lucida Console', 'Monaco', monospace;
-}
-span.rvts44
-{
- font-style: italic;
 }
 a.rvts45, span.rvts45
 {
@@ -258,25 +261,24 @@ a.rvts45:hover
 }
 span.rvts46
 {
- font-family: 'Times New Roman', 'Times', serif;
+ font-size: 16pt;
 }
-span.rvts47
-{
- font-size: 11pt;
- font-family: 'Courier New', 'Courier', monospace;
-}
-a.rvts48, span.rvts48
+a.rvts47, span.rvts47
 {
  color: #0000ff;
  text-decoration: underline;
 }
-a.rvts48:hover
+a.rvts47:hover
 {
  color: #0000ff;
 }
+span.rvts48
+{
+ font-family: 'Lucida Console', 'Monaco', monospace;
+}
 span.rvts49
 {
- font-weight: bold;
+ font-style: italic;
 }
 a.rvts50, span.rvts50
 {
@@ -287,19 +289,14 @@ a.rvts50:hover
 {
  color: #0000ff;
 }
-a.rvts51, span.rvts51
+span.rvts51
 {
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts51:hover
-{
- color: #0000ff;
+ font-family: 'Times New Roman', 'Times', serif;
 }
 span.rvts52
 {
- font-size: 16pt;
- text-decoration: underline;
+ font-size: 11pt;
+ font-family: 'Courier New', 'Courier', monospace;
 }
 a.rvts53, span.rvts53
 {
@@ -312,7 +309,7 @@ a.rvts53:hover
 }
 span.rvts54
 {
- font-size: 24pt;
+ font-weight: bold;
 }
 a.rvts55, span.rvts55
 {
@@ -323,73 +320,68 @@ a.rvts55:hover
 {
  color: #0000ff;
 }
-span.rvts56
+a.rvts56, span.rvts56
+{
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts56:hover
+{
+ color: #0000ff;
+}
+span.rvts57
+{
+ font-size: 16pt;
+ text-decoration: underline;
+}
+a.rvts58, span.rvts58
+{
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts58:hover
+{
+ color: #0000ff;
+}
+span.rvts59
+{
+ font-size: 24pt;
+}
+a.rvts60, span.rvts60
+{
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts60:hover
+{
+ color: #0000ff;
+}
+span.rvts61
 {
  font-size: 14pt;
  text-decoration: underline;
 }
-span.rvts57
+span.rvts62
 {
  font-family: 'Courier New', 'Courier', monospace;
 }
-span.rvts58
+span.rvts63
 {
  font-size: 9pt;
 }
-a.rvts59, span.rvts59
+a.rvts64, span.rvts64
 {
  font-size: 9pt;
  color: #0000ff;
  text-decoration: underline;
 }
-a.rvts59:hover
+a.rvts64:hover
 {
  color: #0000ff;
 }
-span.rvts60
+span.rvts65
 {
  font-family: 'Courier New', 'Courier', monospace;
-}
-a.rvts61, span.rvts61
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts61:hover
-{
- color: #0000ff;
-}
-a.rvts62, span.rvts62
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts62:hover
-{
- color: #0000ff;
-}
-a.rvts63, span.rvts63
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts63:hover
-{
- color: #0000ff;
-}
-span.rvts64
-{
- font-size: 12pt;
- font-weight: bold;
-}
-a.rvts65, span.rvts65
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts65:hover
-{
- color: #0000ff;
 }
 a.rvts66, span.rvts66
 {
@@ -418,10 +410,10 @@ a.rvts68:hover
 {
  color: #0000ff;
 }
-a.rvts69, span.rvts69
+span.rvts69
 {
- color: #0000ff;
- text-decoration: underline;
+ font-size: 12pt;
+ font-weight: bold;
 }
 a.rvts70, span.rvts70
 {
@@ -450,20 +442,19 @@ a.rvts72:hover
 {
  color: #0000ff;
 }
-span.rvts73
+a.rvts73, span.rvts73
 {
- font-size: 12pt;
- font-weight: bold;
+ color: #0000ff;
  text-decoration: underline;
+}
+a.rvts73:hover
+{
+ color: #0000ff;
 }
 a.rvts74, span.rvts74
 {
  color: #0000ff;
  text-decoration: underline;
-}
-a.rvts74:hover
-{
- color: #0000ff;
 }
 a.rvts75, span.rvts75
 {
@@ -483,18 +474,29 @@ a.rvts76:hover
 {
  color: #0000ff;
 }
-span.rvts77
+a.rvts77, span.rvts77
 {
- font-size: 11pt;
- font-weight: bold;
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts77:hover
+{
+ color: #0000ff;
 }
 span.rvts78
 {
- font-size: 8pt;
+ font-size: 12pt;
+ font-weight: bold;
+ text-decoration: underline;
 }
-span.rvts79
+a.rvts79, span.rvts79
 {
- color: #000000;
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts79:hover
+{
+ color: #0000ff;
 }
 a.rvts80, span.rvts80
 {
@@ -516,91 +518,88 @@ a.rvts81:hover
 }
 span.rvts82
 {
- color: #0000ff;
+ font-size: 11pt;
+ font-weight: bold;
 }
 span.rvts83
 {
- color: #00cc00;
+ font-size: 8pt;
 }
 span.rvts84
 {
- color: #ff0000;
+ color: #000000;
 }
-span.rvts85
+a.rvts85, span.rvts85
 {
- color: #00be00;
+ color: #0000ff;
+ text-decoration: underline;
 }
-span.rvts86
+a.rvts85:hover
 {
- color: #a08c00;
+ color: #0000ff;
+}
+a.rvts86, span.rvts86
+{
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts86:hover
+{
+ color: #0000ff;
 }
 span.rvts87
 {
- color: #0000c3;
+ color: #0000ff;
 }
 span.rvts88
 {
- color: #0082a0;
+ color: #00cc00;
 }
 span.rvts89
 {
- color: #d2be00;
+ color: #ff0000;
 }
 span.rvts90
 {
- color: #0a0aff;
+ color: #00be00;
 }
 span.rvts91
 {
- color: #05ff05;
+ color: #a08c00;
 }
 span.rvts92
+{
+ color: #0000c3;
+}
+span.rvts93
+{
+ color: #0082a0;
+}
+span.rvts94
+{
+ color: #d2be00;
+}
+span.rvts95
+{
+ color: #0a0aff;
+}
+span.rvts96
+{
+ color: #05ff05;
+}
+span.rvts97
 {
  font-size: 22pt;
  text-decoration: underline;
 }
-a.rvts93, span.rvts93
+a.rvts98, span.rvts98
 {
  color: #0000ff;
  text-decoration: underline;
 }
-a.rvts93:hover
+a.rvts98:hover
 {
  color: #0000ff;
-}
-a.rvts94, span.rvts94
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts94:hover
-{
- color: #0000ff;
-}
-a.rvts95, span.rvts95
-{
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts95:hover
-{
- color: #0000ff;
-}
-span.rvts96
-{
- font-weight: bold;
- color: #ff0000;
-}
-span.rvts97
-{
- font-weight: bold;
- color: #ff0000;
- background-color: #ffffff;
-}
-span.rvts98
-{
- font-size: 18pt;
- font-weight: bold;
 }
 a.rvts99, span.rvts99
 {
@@ -622,127 +621,161 @@ a.rvts100:hover
 }
 span.rvts101
 {
- font-size: 12pt;
- font-family: 'Courier New', 'Courier', monospace;
  font-weight: bold;
+ color: #ff0000;
 }
 span.rvts102
 {
- font-size: 14pt;
  font-weight: bold;
+ color: #ff0000;
+ background-color: #ffffff;
 }
 span.rvts103
 {
- font-size: 12pt;
- font-family: 'Courier New', 'Courier', monospace;
- color: #000080;
+ font-size: 18pt;
+ font-weight: bold;
 }
-span.rvts104
+a.rvts104, span.rvts104
 {
- font-size: 12pt;
- font-family: 'Courier New', 'Courier', monospace;
- color: #333399;
+ color: #0000ff;
+ text-decoration: underline;
 }
-span.rvts105
+a.rvts104:hover
 {
- font-family: 'Courier New', 'Courier', monospace;
- color: #000080;
+ color: #0000ff;
+}
+a.rvts105, span.rvts105
+{
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts105:hover
+{
+ color: #0000ff;
 }
 span.rvts106
 {
- font-size: 16pt;
+ font-size: 12pt;
  font-family: 'Courier New', 'Courier', monospace;
  font-weight: bold;
 }
 span.rvts107
 {
- font-size: 11pt;
- font-family: 'Courier New', 'Courier', monospace;
+ font-size: 14pt;
  font-weight: bold;
 }
 span.rvts108
-{
- font-family: 'Courier New', 'Courier', monospace;
- font-weight: bold;
-}
-span.rvts109
 {
  font-size: 12pt;
  font-family: 'Courier New', 'Courier', monospace;
  color: #000080;
 }
-a.rvts110, span.rvts110
+span.rvts109
+{
+ font-size: 12pt;
+ font-family: 'Courier New', 'Courier', monospace;
+ color: #333399;
+}
+span.rvts110
 {
  font-family: 'Courier New', 'Courier', monospace;
- color: #0000ff;
- text-decoration: underline;
-}
-a.rvts110:hover
-{
- color: #0000ff;
+ color: #000080;
 }
 span.rvts111
 {
- font-size: 14pt;
+ font-size: 16pt;
+ font-family: 'Courier New', 'Courier', monospace;
  font-weight: bold;
 }
 span.rvts112
 {
+ font-size: 11pt;
  font-family: 'Courier New', 'Courier', monospace;
  font-weight: bold;
- text-decoration: underline;
 }
 span.rvts113
 {
- font-size: 12pt;
  font-family: 'Courier New', 'Courier', monospace;
- color: #00007f;
+ font-weight: bold;
 }
 span.rvts114
 {
- font-size: 14pt;
- font-family: 'Courier New', 'Courier', monospace;
-}
-span.rvts115
-{
  font-size: 12pt;
  font-family: 'Courier New', 'Courier', monospace;
+ color: #000080;
+}
+a.rvts115, span.rvts115
+{
+ font-family: 'Courier New', 'Courier', monospace;
+ color: #0000ff;
+ text-decoration: underline;
+}
+a.rvts115:hover
+{
+ color: #0000ff;
 }
 span.rvts116
 {
- font-size: 12pt;
- font-family: 'Courier New', 'Courier', monospace;
- color: #00007f;
+ font-size: 14pt;
+ font-weight: bold;
 }
 span.rvts117
 {
  font-family: 'Courier New', 'Courier', monospace;
- color: ;
+ font-weight: bold;
+ text-decoration: underline;
 }
 span.rvts118
 {
- color: ;
+ font-size: 12pt;
+ font-family: 'Courier New', 'Courier', monospace;
+ color: #00007f;
 }
 span.rvts119
+{
+ font-size: 14pt;
+ font-family: 'Courier New', 'Courier', monospace;
+}
+span.rvts120
+{
+ font-size: 12pt;
+ font-family: 'Courier New', 'Courier', monospace;
+}
+span.rvts121
+{
+ font-size: 12pt;
+ font-family: 'Courier New', 'Courier', monospace;
+ color: #00007f;
+}
+span.rvts122
+{
+ font-family: 'Courier New', 'Courier', monospace;
+ color: ;
+}
+span.rvts123
+{
+ color: ;
+}
+span.rvts124
 {
  font-family: 'Lucida Console', 'Monaco', monospace;
  text-decoration: underline;
 }
-span.rvts120
+span.rvts125
 {
  font-weight: bold;
  text-decoration: underline;
 }
-span.rvts121
+span.rvts126
 {
  font-size: 11pt;
  text-decoration: underline;
 }
-span.rvts122
+span.rvts127
 {
  font-size: 5pt;
 }
-span.rvts123
+span.rvts128
 {
  font-size: 5pt;
  font-weight: bold;
@@ -779,23 +812,65 @@ p,ul,ol /* Paragraph Style */
 }
 .rvps5
 {
- background: #ffffff;
+ text-align: left;
+ text-indent: 0px;
+ border-color: #000000;
+ border-style: solid;
+ border-width: 1px;
+ background: #b4b4b4;
+ padding: 3px 0px 0px 0px;
+ margin: 20px 80px 13px 0px;
 }
 .rvps6
 {
- text-indent: 48px;
+ text-align: left;
+ text-indent: 0px;
+ border-color: #999999;
+ border-style: solid;
+ border-width: 1px;
+ background: #e1e1e1;
+ padding: 0px 0px 0px 0px;
+ margin: 13px 80px 13px 0px;
 }
 .rvps7
+{
+ background: #ffffff;
+ padding: 0px 0px 0px 1px;
+}
+.rvps8
+{
+ background: #ffffff;
+ margin: 7px 0px 7px 0px;
+}
+.rvps9
+{
+ background: #e9e9e9;
+ margin: 7px 0px 7px 0px;
+}
+.rvps10
+{
+ background: #ffffff;
+}
+.rvps11
+{
+ text-indent: 48px;
+}
+.rvps12
 {
  text-indent: 48px;
  margin: 0px 0px 0px 48px;
 }
 /* ========== Lists ========== */
-.list0 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;}
-.list1 {text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;}
-.list2 {text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: square;}
-.list3 {text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: disc;}
-.list4 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: circle;}
-.list5 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: square;}
-.list6 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside;}
-.list7 {text-indent: 0px; padding: 0; margin: 0 0 0 36px; list-style-position: outside; list-style-type: circle;}
+.list0 {text-indent: 0px; padding: 0; margin: 0 0 0 27px; list-style-position: outside; list-style-type: disc;}
+.list1 {text-indent: 0px; padding: 0; margin: 0 0 0 28px; list-style-position: outside; list-style-type: circle;}
+.list2 {text-indent: 0px; padding: 0; margin: 0 0 0 28px; list-style-position: outside; list-style-type: square;}
+.list3 {text-indent: 0px; padding: 0; margin: 0 0 0 27px; list-style-position: outside; list-style-type: circle;}
+.list4 {text-indent: 0px; padding: 0; margin: 0 0 0 27px; list-style-position: outside; list-style-type: square;}
+.list5 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: disc;}
+.list6 {text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: circle;}
+.list7 {text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: square;}
+.list8 {text-indent: 0px; padding: 0; margin: 0 0 0 48px; list-style-position: outside; list-style-type: disc;}
+.list9 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: circle;}
+.list10 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside; list-style-type: square;}
+.list11 {text-indent: 0px; padding: 0; margin: 0 0 0 24px; list-style-position: outside;}
+.list12 {text-indent: 0px; padding: 0; margin: 0 0 0 36px; list-style-position: outside; list-style-type: circle;}

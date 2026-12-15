@@ -65,6 +65,8 @@ MoviePlayDialog_t::MoviePlayDialog_t(QWidget *parent)
 	movSelBox = new QComboBox();
 	movBrowseBtn = new QPushButton(tr("Browse"));
 
+	movSelBox->setMaximumWidth(512);
+
 	hbox->addWidget(lbl, 1);
 	hbox->addWidget(movSelBox, 100);
 	hbox->addWidget(movBrowseBtn, 1);
@@ -151,7 +153,7 @@ MoviePlayDialog_t::MoviePlayDialog_t(QWidget *parent)
 	connect(movBrowseBtn, SIGNAL(clicked(void)), this, SLOT(openMovie(void)));
 	connect(movSelBox, SIGNAL(activated(int)), this, SLOT(movieSelect(int)));
 
-	connect(pauseAtFrame, SIGNAL(stateChanged(int)), this, SLOT(pauseAtFrameChange(int)));
+	connect(pauseAtFrame, SIGNAL(toggled(bool)), this, SLOT(pauseAtFrameChange(bool)));
 
 	if (suggestReadOnlyReplay)
 	{
@@ -194,9 +196,9 @@ void MoviePlayDialog_t::closeWindow(void)
 	deleteLater();
 }
 //----------------------------------------------------------------------------
-//void  MoviePlayDialog_t::readOnlyReplayChanged( int state )
+//void  MoviePlayDialog_t::readOnlyReplayChanged( bool state )
 //{
-//	suggestReadOnlyReplay = (state != Qt::Unchecked);
+//	suggestReadOnlyReplay = (state);
 //}
 //----------------------------------------------------------------------------
 void MoviePlayDialog_t::movieSelect(int index)
@@ -204,9 +206,9 @@ void MoviePlayDialog_t::movieSelect(int index)
 	updateMovieText();
 }
 //----------------------------------------------------------------------------
-void MoviePlayDialog_t::pauseAtFrameChange(int state)
+void MoviePlayDialog_t::pauseAtFrameChange(bool state)
 {
-	pauseAtFrameEntry->setEnabled(state != Qt::Unchecked);
+	pauseAtFrameEntry->setEnabled(state);
 }
 //----------------------------------------------------------------------------
 void MoviePlayDialog_t::clearMovieText(void)
@@ -239,13 +241,13 @@ void MoviePlayDialog_t::updateMovieText(void)
 	}
 	idx = movSelBox->currentIndex();
 
-	path = movSelBox->itemText(idx).toStdString();
+	path = movSelBox->itemText(idx).toLocal8Bit().constData();
 
 	fp = FCEU_fopen(path.c_str(), 0, "rb", 0);
 
 	if (fp == NULL)
 	{
-		sprintf(stmp, "Error: Failed to open file '%s'", path.c_str());
+		snprintf(stmp, sizeof(stmp), "Error: Failed to open file '%s'", path.c_str());
 		showErrorMsgWindow(stmp);
 		clearMovieText();
 		return;
@@ -258,7 +260,7 @@ void MoviePlayDialog_t::updateMovieText(void)
 
 		validator->setMinMax(0, info.num_frames);
 
-		sprintf(stmp, "%u", (unsigned)info.num_frames);
+		snprintf(stmp, sizeof(stmp), "%u", (unsigned)info.num_frames);
 
 		movFramesLbl->setText(tr(stmp));
 		pauseAtFrameEntry->setText(tr(stmp));
@@ -270,11 +272,11 @@ void MoviePlayDialog_t::updateMovieText(void)
 		int seconds = num_seconds % 60;
 		int minutes = (num_seconds / 60) % 60;
 		int hours = (num_seconds / 60 / 60) % 60;
-		sprintf(stmp, "%02d:%02d:%02d.%02d", hours, minutes, seconds, fraction);
+		snprintf(stmp, sizeof(stmp), "%02d:%02d:%02d.%02d", hours, minutes, seconds, fraction);
 
 		movLenLbl->setText(tr(stmp));
 
-		sprintf(stmp, "%u", (unsigned)info.rerecord_count);
+		snprintf(stmp, sizeof(stmp), "%u", (unsigned)info.rerecord_count);
 
 		recCountLbl->setText(tr(stmp));
 
@@ -295,11 +297,11 @@ void MoviePlayDialog_t::updateMovieText(void)
 
 		if (info.emu_version_used < 20000)
 		{
-			sprintf(stmp, "FCEU %u.%02u.%02u%s", info.emu_version_used / 10000, (info.emu_version_used / 100) % 100, (info.emu_version_used) % 100, info.emu_version_used < 9813 ? " (blip)" : "");
+			snprintf(stmp, sizeof(stmp), "FCEU %u.%02u.%02u%s", info.emu_version_used / 10000, (info.emu_version_used / 100) % 100, (info.emu_version_used) % 100, info.emu_version_used < 9813 ? " (blip)" : "");
 		}
 		else
 		{
-			sprintf(stmp, "FCEUX %u.%02u.%02u", info.emu_version_used / 10000, (info.emu_version_used / 100) % 100, (info.emu_version_used) % 100);
+			snprintf(stmp, sizeof(stmp), "FCEUX %u.%02u.%02u", info.emu_version_used / 10000, (info.emu_version_used / 100) % 100, (info.emu_version_used) % 100);
 		}
 		emuUsedLbl->setText(tr(stmp));
 
@@ -313,14 +315,14 @@ void MoviePlayDialog_t::updateMovieText(void)
 
 			if (strcmp(stmp, md5_asciistr(info.md5_of_rom_used)) != 0)
 			{
-				sprintf(stmp, "Warning: Selected movie file '%s' may not have been created using the currently loaded ROM.", path.c_str());
+				snprintf(stmp, sizeof(stmp), "Warning: Selected movie file '%s' may not have been created using the currently loaded ROM.", path.c_str());
 				showWarningMsgWindow(stmp);
 			}
 		}
 	}
 	else
 	{
-		sprintf(stmp, "Error: Selected file '%s' does not have a recognized movie format.", path.c_str());
+		snprintf(stmp, sizeof(stmp), "Error: Selected file '%s' does not have a recognized movie format.", path.c_str());
 		showErrorMsgWindow(stmp);
 		clearMovieText();
 	}
@@ -335,7 +337,7 @@ int MoviePlayDialog_t::addFileToList(const char *file, bool setActive)
 
 	for (int i = 0; i < movSelBox->count(); i++)
 	{
-		if (strcmp(file, movSelBox->itemText(i).toStdString().c_str()) == 0)
+		if (strcmp(file, movSelBox->itemText(i).toLocal8Bit().constData()) == 0)
 		{
 			if (setActive)
 			{
@@ -400,7 +402,7 @@ void MoviePlayDialog_t::scanDirectory(const char *dirPath, const char *md5)
 	{
 		QFileInfo fileInfo = list.at(i);
 
-		path = std::string(dirPath) + fileInfo.fileName().toStdString();
+		path = std::string(dirPath) + fileInfo.fileName().toLocal8Bit().constData();
 
 		//printf("File: '%s'\n", path.c_str() );
 
@@ -416,8 +418,8 @@ void MoviePlayDialog_t::doScan(void)
 	std::string path, last;
 	const char *romFile;
 	const char *baseDir = FCEUI_GetBaseDirectory();
+	std::string lastDir;
 	char md5[256];
-	char dir[512], base[256];
 
 	md5[0] = 0;
 
@@ -434,18 +436,20 @@ void MoviePlayDialog_t::doScan(void)
 
 	if (romFile != NULL)
 	{
-		parseFilepath(romFile, dir, base);
+		std::string dir;
 
-		path = std::string(dir);
+		parseFilepath(romFile, &dir);
+
+		path = dir;
 
 		scanDirectory(path.c_str(), md5);
 	}
 
 	g_config->getOption("SDL.LastOpenMovie", &last);
 
-	getDirFromFile(last.c_str(), dir);
+	getDirFromFile(last.c_str(), lastDir);
 
-	scanDirectory(dir, md5);
+	scanDirectory(lastDir.c_str(), md5);
 }
 //----------------------------------------------------------------------------
 void MoviePlayDialog_t::playMovie(void)
@@ -461,27 +465,28 @@ void MoviePlayDialog_t::playMovie(void)
 
 	idx = movSelBox->currentIndex();
 
-	path = movSelBox->itemText(idx).toStdString();
+	path = movSelBox->itemText(idx).toLocal8Bit().constData();
 
 	replayReadOnlySetting = openReadOnly->isChecked();
 
 	if (pauseAtFrame->isChecked())
 	{
-		pauseframe = strtol(pauseAtFrameEntry->text().toStdString().c_str(), NULL, 0);
+		pauseframe = strtol(pauseAtFrameEntry->text().toLocal8Bit().constData(), NULL, 0);
 	}
 
-	FCEU_WRAPPER_LOCK();
-	if (FCEUI_LoadMovie(path.c_str(),
-						replayReadOnlySetting, pauseframe ? pauseframe : false) == false)
 	{
-		movieLoadError = true;
+		FCEU_WRAPPER_SCOPED_LOCK();
+		if (FCEUI_LoadMovie(path.c_str(),
+							replayReadOnlySetting, pauseframe ? pauseframe : false) == false)
+		{
+			movieLoadError = true;
+		}
 	}
-	FCEU_WRAPPER_UNLOCK();
 
 	if (movieLoadError)
 	{
 		char stmp[256];
-		sprintf(stmp, "Error: Could not load movie file: %s \n", path.c_str());
+		snprintf(stmp, sizeof(stmp), "Error: Could not load movie file: %s \n", path.c_str());
 		showErrorMsgWindow(stmp);
 	}
 	else
@@ -495,7 +500,7 @@ void MoviePlayDialog_t::openMovie(void)
 	int ret, useNativeFileDialogVal;
 	QString filename;
 	std::string last;
-	char dir[512];
+	std::string dir;
 	char md5Match = 0;
 	QFileDialog dialog(this, tr("Open FM2 Movie"));
 
@@ -511,7 +516,7 @@ void MoviePlayDialog_t::openMovie(void)
 
 	getDirFromFile(last.c_str(), dir);
 
-	dialog.setDirectory(tr(dir));
+	dialog.setDirectory(tr(dir.c_str()));
 
 	// Check config option to use native file dialog or not
 	g_config->getOption("SDL.UseNativeFileDialog", &useNativeFileDialogVal);
@@ -535,7 +540,7 @@ void MoviePlayDialog_t::openMovie(void)
 	{
 		return;
 	}
-	qDebug() << "selected file path : " << filename.toUtf8();
+	qDebug() << "selected file path : " << filename.toLocal8Bit();
 
 	if (GameInfo)
 	{
@@ -543,7 +548,7 @@ void MoviePlayDialog_t::openMovie(void)
 
 		strcpy(md5, md5_asciistr(GameInfo->MD5));
 
-		if (checkMD5Sum(filename.toStdString().c_str(), md5))
+		if (checkMD5Sum(filename.toLocal8Bit().constData(), md5))
 		{
 			md5Match = 1;
 		}
@@ -554,11 +559,11 @@ void MoviePlayDialog_t::openMovie(void)
 		}
 	}
 
-	addFileToList(filename.toStdString().c_str(), true);
+	addFileToList(filename.toLocal8Bit().constData(), true);
 
 	updateMovieText();
 
-	g_config->setOption("SDL.LastOpenMovie", filename.toStdString().c_str());
+	g_config->setOption("SDL.LastOpenMovie", filename.toLocal8Bit().constData());
 
 	return;
 }

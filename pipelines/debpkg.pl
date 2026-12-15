@@ -1,8 +1,11 @@
 #!/usr/bin/perl
 
 use strict;
+use File::Basename;
 
-my $VERSION="2.6.3";
+my $dirname = dirname(__FILE__);
+
+my $VERSION=`perl $dirname/../scripts/fceuVersion.pl`;
 my $INSTALL_PREFIX="/tmp/fceux";
 my $CTL_FILENAME="$INSTALL_PREFIX/DEBIAN/control";
 my $ARCH="amd64";
@@ -12,7 +15,6 @@ my $PKG_OUTPUT_FILE="fceux-$VERSION-$ARCH.deb";
 # the rest of the package creation is trival.
 my $SO_LIST="";
 $SO_LIST=`objdump -x  $INSTALL_PREFIX/usr/bin/fceux`;
-#$SO_LIST= $SO_LIST . `objdump -x  $INSTALL_PREFIX/usr/bin/fceux-gtk`;
 
 #print "$SO_LIST";
 

@@ -3,6 +3,8 @@
 
 #include "common/configSys.h"
 
+bool InitConfigLocation(bool forceSelection = false, const QString &directoryOverride = QString());
+QString FindExistingConfigDirectory(void);
 Config *InitConfig(void);
 void UpdateEMUCore(Config *);
 int LoadCPalette(const std::string &file);
@@ -14,10 +16,12 @@ enum HOTKEY {
 	HK_OPEN_ROM=0, HK_CLOSE_ROM, 
 
 	// Emulation power, reset, pause, quit
-	HK_POWER, HK_RESET, HK_PAUSE, HK_QUIT,
+	HK_POWER, HK_SOFT_RESET, HK_HARD_RESET, HK_PAUSE, HK_QUIT,
 
 	// Emulation Execution Control
 	HK_FRAME_ADVANCE, HK_DECREASE_SPEED, HK_INCREASE_SPEED, HK_TURBO,
+	HK_SPEED_QUARTER, HK_SPEED_HALF, HK_SPEED_NORMAL,
+	HK_SPEED_2X, HK_SPEED_4X, HK_SPEED_8X, HK_SPEED_16X,
 	
 	// Save States
 	HK_SAVE_STATE,
@@ -32,7 +36,10 @@ enum HOTKEY {
 	// Select State Slot
 	HK_SELECT_STATE_0, HK_SELECT_STATE_1, HK_SELECT_STATE_2, HK_SELECT_STATE_3, HK_SELECT_STATE_4,
 	HK_SELECT_STATE_5, HK_SELECT_STATE_6, HK_SELECT_STATE_7, HK_SELECT_STATE_8, HK_SELECT_STATE_9, 
-	HK_SELECT_STATE_NEXT, HK_SELECT_STATE_PREV,
+	HK_SELECT_STATE_NEXT, HK_SELECT_STATE_PREV, HK_SELECT_STATE_BANK_NEXT, HK_SELECT_STATE_BANK_PREV,
+
+	// State Recorder
+	HK_LOAD_PREV_STATE, HK_LOAD_NEXT_STATE,
 
 	// GUI
 	HK_FULLSCREEN, HK_MAIN_MENU_HIDE, 
@@ -53,11 +60,12 @@ enum HOTKEY {
 	// Display
 	HK_TOGGLE_FG, HK_TOGGLE_BG, HK_TOGGLE_INPUT_DISPLAY, HK_LAG_COUNTER_DISPLAY,
 	
-	HK_CHEAT_MENU, HK_LOAD_LUA,
+	HK_CHEAT_MENU, HK_TOGGLE_ALL_CHEATS, HK_LOAD_LUA,
 	HK_MUTE_CAPTURE,
 	HK_FA_LAG_SKIP,
-	HK_VOLUME_DOWN, HK_VOLUME_UP,
+	HK_VOLUME_MUTE, HK_VOLUME_DOWN, HK_VOLUME_UP,
 	HK_FKB_ENABLE,
+	HK_GAMEPAD_MENU,
 	HK_MAX};
 
 int getHotKeyConfig( int i, const char **nameOut, const char **keySeqOut, const char **titleOut = NULL, const char **groupOut = NULL );
@@ -65,4 +73,3 @@ int getHotKeyConfig( int i, const char **nameOut, const char **keySeqOut, const 
 int getHotKeyIndexByName( const char *name );
 
 #endif
-

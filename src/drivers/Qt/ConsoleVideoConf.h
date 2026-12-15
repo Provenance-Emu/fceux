@@ -19,6 +19,8 @@
 #include <QGroupBox>
 #include <QDoubleSpinBox>
 
+#include "Qt/TextOverlayDisplay.h"
+
 class ConsoleVideoConfDialog_t : public QDialog
 {
    Q_OBJECT
@@ -28,7 +30,7 @@ class ConsoleVideoConfDialog_t : public QDialog
 		~ConsoleVideoConfDialog_t(void);
 
 	protected:
-		void closeEvent(QCloseEvent *bar);
+		void closeEvent(QCloseEvent *bar) override;
 
 		QTimer      *updateTimer;
 		QComboBox   *driverSelect;
@@ -55,6 +57,12 @@ class ConsoleVideoConfDialog_t : public QDialog
 		QCheckBox   *showFrameCount_cbx;
 		QCheckBox   *showLagCount_cbx;
 		QCheckBox   *showRerecordCount_cbx;
+		QCheckBox   *showMovieSymbols_cbx;
+		QCheckBox   *textOverlayCbx[TextOverlayDisplay_t::ITEM_COUNT];
+		QComboBox   *textOverlayRateSel;
+		#if defined(WIN32) && (QT_VERSION_MAJOR < 6)
+		QCheckBox   *winFullScreenBorderCbx;
+		#endif
 		QDoubleSpinBox *xScaleBox;
 		QDoubleSpinBox *yScaleBox;
 		QLabel         *aspectSelectLabel;
@@ -68,11 +76,15 @@ class ConsoleVideoConfDialog_t : public QDialog
 		QLineEdit      *vpSizeReadout;
 		QLineEdit      *scrRateReadout;
 
+		QString        regionToolTip;
+		QString        autoRegionToolTip;
+
 		void  setCheckBoxFromProperty( QCheckBox *cbx, const char *property );
 		void  setComboBoxFromProperty( QComboBox *cbx, const char *property );
 		void  setComboBoxFromValue( QComboBox *cbx, int pval );
 		//void  setSliderFromProperty( QSlider *slider, QLabel *lbl, const char *property );
 
+		void  setupToolTips(void);
 		void  resetVideo(void);
 		void  updateReadouts(void);
 		QSize calcNewScreenSize(void);
@@ -82,35 +94,43 @@ class ConsoleVideoConfDialog_t : public QDialog
 
 	private slots:
 		void  periodicUpdate(void);
-		void  autoRegionChanged( int value );
-		void  openGL_linearFilterChanged( int value );
-		void  autoScaleChanged( int value );
-		void  aspectEnableChanged( int value );
+		void  updateHardcoreControls(void);
+		void  autoRegionChanged( bool value );
+		void  openGL_linearFilterChanged( bool value );
+		void  autoScaleChanged( bool value );
+		void  aspectEnableChanged( bool value );
 		void  use_new_PPU_changed( bool value );
-		void  frameskip_changed( int value );
-		void  vsync_changed( int value );
-		void  intFrameRate_changed( int value );
-		void  useSpriteLimitChanged( int value );
-		void  clipSidesChanged( int value );
-		void  showGuiMsgsChanged( int value );
-		void  showFPSChanged( int value );
+		void  frameskip_changed( bool value );
+		void  vsync_changed( bool value );
+		void  intFrameRate_changed( bool value );
+		void  useSpriteLimitChanged( bool value );
+		void  clipSidesChanged( bool value );
+		void  showGuiMsgsChanged( bool value );
+		void  showFPSChanged( bool value );
 		void  aspectChanged(int index);
 		void  regionChanged(int index);
 		void  driverChanged(int index);
 		void  scalerChanged(int index);
 		void  testPatternChanged(int index);
 		void  cursorShapeChanged(int index);
-		void  cursorVisChanged(int value);
-		void  drawInputAidsChanged(int value);
-		void  showFrameCountChanged(int value);
-		void  showLagCountChanged( int value );
-		void  showRerecordCountChanged( int value );
+		void  cursorVisChanged(bool value);
+		void  drawInputAidsChanged(bool value);
+		void  showFrameCountChanged(bool value);
+		void  showLagCountChanged( bool value );
+		void  showRerecordCountChanged( bool value );
+		void  showMovieSymbolsChanged( bool value );
+		void  textOverlayItemChanged( int item, bool checked );
+		void  textOverlayRateChanged( int index );
+		void  updateTextOverlayControls(void);
 		void  inputDisplayChanged(int index);
 		void  applyChanges( void );
 		void  ntscStartScanLineChanged(int value);
 		void  ntscEndScanLineChanged(int value);
 		void  palStartScanLineChanged(int value);
 		void  palEndScanLineChanged(int value);
+		#if defined(WIN32) && (QT_VERSION_MAJOR < 6)
+		void  winFullScreenBorderChanged(bool value);
+		#endif
 
 };
 

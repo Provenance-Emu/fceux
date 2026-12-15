@@ -60,6 +60,7 @@
 #include "Qt/CheatsConf.h"
 #include "Qt/ConsoleWindow.h"
 #include "Qt/ConsoleUtilities.h"
+#include "Qt/WindowLayoutManager.h"
 
 static bool ShowRAM  = true;
 static bool ShowSRAM = false;
@@ -127,13 +128,13 @@ public:
 	QValidator::State validate(QString &input, int &pos) const
 	{
 		int i;
-		//printf("Validate: %i '%s'\n", input.size(), input.toStdString().c_str() );
+		//printf("Validate: %i '%s'\n", input.size(), input.toLocal8Bit().constData() );
 
 		if (input.size() == 0)
 		{
 			return QValidator::Acceptable;
 		}
-		std::string s = input.toStdString();
+		std::string s = input.toLocal8Bit().constData();
 		i = 0;
 
 		if ((s[i] == '-') || (s[i] == '+'))
@@ -201,7 +202,7 @@ void openRamSearchWindow(QWidget *parent)
 
 //----------------------------------------------------------------------------
 RamSearchDialog_t::RamSearchDialog_t(QWidget *parent)
-	: QDialog(parent, Qt::Window)
+	: QDialog(fceuToolWindowParent(parent), Qt::Window)
 {
 	QVBoxLayout *mainLayout;
 	QHBoxLayout *hbox, *hbox1, *hbox2, *hbox3;
@@ -294,23 +295,23 @@ RamSearchDialog_t::RamSearchDialog_t(QWidget *parent)
 	frame->setLayout(vbox3);
 	vbox->addWidget(frame);
 
-	searchRAMCbox = new QCheckBox(tr("RAM"));
+	searchRAMCbox = new QCheckBox(QStringLiteral("RAM"));
 	vbox3->addWidget(searchRAMCbox);
 	searchRAMCbox->setChecked(ShowRAM);
 	searchRAMCbox->setToolTip( tr("Search RAM Address Range: 0x0000 - 0x07FF") );
-	connect(searchRAMCbox, SIGNAL(stateChanged(int)), this, SLOT(searchRAMChanged(int)));
+	connect(searchRAMCbox, SIGNAL(toggled(bool)), this, SLOT(searchRAMChanged(bool)));
 
-	searchSRAMCbox = new QCheckBox(tr("SRAM"));
+	searchSRAMCbox = new QCheckBox(QStringLiteral("SRAM"));
 	vbox3->addWidget(searchSRAMCbox);
 	searchSRAMCbox->setChecked(ShowSRAM);
 	searchSRAMCbox->setToolTip( tr("Search SRAM Address Range: 0x6000 - 0x7FFF") );
-	connect(searchSRAMCbox, SIGNAL(stateChanged(int)), this, SLOT(searchSRAMChanged(int)));
+	connect(searchSRAMCbox, SIGNAL(toggled(bool)), this, SLOT(searchSRAMChanged(bool)));
 
-	searchROMCbox = new QCheckBox(tr("ROM"));
+	searchROMCbox = new QCheckBox(QStringLiteral("ROM"));
 	vbox3->addWidget(searchROMCbox);
 	searchROMCbox->setChecked(ShowROM);
 	searchROMCbox->setToolTip( tr("Search ROM Address Range: 0x8000 - 0xFFFF") );
-	connect(searchROMCbox, SIGNAL(stateChanged(int)), this, SLOT(searchROMChanged(int)));
+	connect(searchROMCbox, SIGNAL(toggled(bool)), this, SLOT(searchROMChanged(bool)));
 
 	elimButton = new QPushButton(tr("Eliminate"));
 	vbox->addWidget(elimButton);
@@ -451,7 +452,7 @@ RamSearchDialog_t::RamSearchDialog_t(QWidget *parent)
 	misalignedCbox = new QCheckBox(tr("Check Misaligned"));
 	misalignedCbox->setEnabled(dpySize != 'b');
 	misalignedCbox->setChecked(chkMisAligned);
-	connect(misalignedCbox, SIGNAL(stateChanged(int)), this, SLOT(misalignedChanged(int)));
+	connect(misalignedCbox, SIGNAL(toggled(bool)), this, SLOT(misalignedChanged(bool)));
 
 	ds1_btn->setChecked(dpySize == 'b');
 	ds2_btn->setChecked(dpySize == 'w');
@@ -506,12 +507,23 @@ RamSearchDialog_t::RamSearchDialog_t(QWidget *parent)
 
 	updateTimer->start(8); // ~120hz
 
-	restoreGeometry(settings.value("ramSearchWindow/geometry").toByteArray());
+	WindowLayoutManager *layoutMgr = WindowLayoutManager::instance();
+
+	layoutMgr->registerWindow( this, "RamSearch" );
+
+	if ( !layoutMgr->restorePendingLayout( this ) )
+	{
+		restoreGeometry(settings.value("ramSearchWindow/geometry").toByteArray());
+	}
+
+	connect( this, SIGNAL(rejected(void)), this, SLOT(deleteLater(void)));
 }
 //----------------------------------------------------------------------------
 RamSearchDialog_t::~RamSearchDialog_t(void)
 {
 	QSettings settings;
+
+	WindowLayoutManager::instance()->unregisterWindow( this );
 
 	updateTimer->stop();
 	//printf("Destroy RAM Search Window\n");
@@ -530,7 +542,7 @@ RamSearchDialog_t::~RamSearchDialog_t(void)
 //----------------------------------------------------------------------------
 void RamSearchDialog_t::closeEvent(QCloseEvent *event)
 {
-	printf("RAM Search Close Window Event\n");
+	//printf("RAM Search Close Window Event\n");
 	done(0);
 	deleteLater();
 	event->accept();
@@ -549,9 +561,10 @@ void RamSearchDialog_t::periodicUpdate(void)
 
 	if (currFrameCounter != frameCounterLastPass)
 	{
-		FCEU_WRAPPER_LOCK();
-		copyRamToLocalBuffer();
-		FCEU_WRAPPER_UNLOCK();
+		{
+			FCEU_WRAPPER_SCOPED_LOCK();
+			copyRamToLocalBuffer();
+		}
 
 		//if ( currFrameCounter != (frameCounterLastPass+1) )
 		//{
@@ -602,24 +615,24 @@ void RamSearchDialog_t::vbarChanged(int val)
 	ramView->update();
 }
 //----------------------------------------------------
-void RamSearchDialog_t::searchRAMChanged(int state)
+void RamSearchDialog_t::searchRAMChanged(bool state)
 {
-	ShowRAM = (state != Qt::Unchecked);
+	ShowRAM = (state);
 }
 //----------------------------------------------------
-void RamSearchDialog_t::searchSRAMChanged(int state)
+void RamSearchDialog_t::searchSRAMChanged(bool state)
 {
-	ShowSRAM = (state != Qt::Unchecked);
+	ShowSRAM = (state);
 }
 //----------------------------------------------------
-void RamSearchDialog_t::searchROMChanged(int state)
+void RamSearchDialog_t::searchROMChanged(bool state)
 {
-	ShowROM = (state != Qt::Unchecked);
+	ShowROM = (state);
 }
 //----------------------------------------------------
-void RamSearchDialog_t::misalignedChanged(int state)
+void RamSearchDialog_t::misalignedChanged(bool state)
 {
-	chkMisAligned = (state != Qt::Unchecked);
+	chkMisAligned = (state);
 
 	calcRamList();
 }
@@ -648,7 +661,7 @@ static int64_t getLineEditValue(QLineEdit *edit, bool forceHex = false)
 	int64_t val = 0;
 	std::string s;
 
-	s = edit->text().toStdString();
+	s = edit->text().toLocal8Bit().constData();
 
 	if (s.size() > 0)
 	{
@@ -1147,9 +1160,10 @@ void RamSearchDialog_t::resetSearch(void)
 {
 	memset(lclMemBuf, 0, sizeof(lclMemBuf));
 
-	FCEU_WRAPPER_LOCK();
-	copyRamToLocalBuffer();
-	FCEU_WRAPPER_UNLOCK();
+	{
+		FCEU_WRAPPER_SCOPED_LOCK();
+		copyRamToLocalBuffer();
+	}
 
 	actvSrchList.clear();
 	deactvSrchList.clear();
@@ -1324,13 +1338,11 @@ void RamSearchDialog_t::addCheatClicked(void)
 	}
 	strcpy(desc, "Quick Cheat Add");
 
-	FCEU_WRAPPER_LOCK();
+	FCEU_WRAPPER_SCOPED_LOCK();
 
 	FCEUI_AddCheat(desc, addr, GetMem(addr), -1, 1);
 
 	updateCheatDialog();
-
-	FCEU_WRAPPER_UNLOCK();
 }
 //----------------------------------------------------------------------------
 void RamSearchDialog_t::addRamWatchClicked(void)
@@ -1778,7 +1790,7 @@ void QRamSearchView::keyPressEvent(QKeyEvent *event)
 		selAddr = -1;
 		selLine++;
 
-		if (selLine >= actvSrchList.size())
+		if ( static_cast<size_t>(selLine) >= actvSrchList.size())
 		{
 			selLine = actvSrchList.size() - 1;
 		}
@@ -2012,63 +2024,63 @@ void QRamSearchView::paintEvent(QPaintEvent *event)
 			painter.fillRect(0, y - pxLineSpacing + pxLineLead, viewWidth, pxLineSpacing, QColor("light blue"));
 		}
 
-		sprintf(addrStr, "$%04X", loc->addr);
+		snprintf(addrStr, sizeof(addrStr), "$%04X", loc->addr);
 
 		if (dpySize == 'd')
 		{
 			if (dpyType == 'h')
 			{
-				sprintf(valStr, "0x%08X", loc->val.v32.u);
-				sprintf(prevStr, "0x%08X", loc->hist.back().v32.u);
+				snprintf(valStr, sizeof(valStr), "0x%08X", loc->val.v32.u);
+				snprintf(prevStr, sizeof(prevStr), "0x%08X", loc->hist.back().v32.u);
 			}
 			else if (dpyType == 'u')
 			{
-				sprintf(valStr, "%u", loc->val.v32.u);
-				sprintf(prevStr, "%u", loc->hist.back().v32.u);
+				snprintf(valStr, sizeof(valStr), "%u", loc->val.v32.u);
+				snprintf(prevStr, sizeof(prevStr), "%u", loc->hist.back().v32.u);
 			}
 			else
 			{
-				sprintf(valStr, "%i", loc->val.v32.i);
-				sprintf(prevStr, "%i", loc->hist.back().v32.i);
+				snprintf(valStr, sizeof(valStr), "%i", loc->val.v32.i);
+				snprintf(prevStr, sizeof(prevStr), "%i", loc->hist.back().v32.i);
 			}
 		}
 		else if (dpySize == 'w')
 		{
 			if (dpyType == 'h')
 			{
-				sprintf(valStr, "0x%04X", loc->val.v16.u);
-				sprintf(prevStr, "0x%04X", loc->hist.back().v16.u);
+				snprintf(valStr, sizeof(valStr), "0x%04X", loc->val.v16.u);
+				snprintf(prevStr, sizeof(prevStr), "0x%04X", loc->hist.back().v16.u);
 			}
 			else if (dpyType == 'u')
 			{
-				sprintf(valStr, "%u", loc->val.v16.u);
-				sprintf(prevStr, "%u", loc->hist.back().v16.u);
+				snprintf(valStr, sizeof(valStr), "%u", loc->val.v16.u);
+				snprintf(prevStr, sizeof(prevStr), "%u", loc->hist.back().v16.u);
 			}
 			else
 			{
-				sprintf(valStr, "%i", loc->val.v16.i);
-				sprintf(prevStr, "%i", loc->hist.back().v16.i);
+				snprintf(valStr, sizeof(valStr), "%i", loc->val.v16.i);
+				snprintf(prevStr, sizeof(prevStr), "%i", loc->hist.back().v16.i);
 			}
 		}
 		else
 		{
 			if (dpyType == 'h')
 			{
-				sprintf(valStr, "0x%02X", loc->val.v8.u);
-				sprintf(prevStr, "0x%02X", loc->hist.back().v8.u);
+				snprintf(valStr, sizeof(valStr), "0x%02X", loc->val.v8.u);
+				snprintf(prevStr, sizeof(prevStr), "0x%02X", loc->hist.back().v8.u);
 			}
 			else if (dpyType == 'u')
 			{
-				sprintf(valStr, "%u", loc->val.v8.u);
-				sprintf(prevStr, "%u", loc->hist.back().v8.u);
+				snprintf(valStr, sizeof(valStr), "%u", loc->val.v8.u);
+				snprintf(prevStr, sizeof(prevStr), "%u", loc->hist.back().v8.u);
 			}
 			else
 			{
-				sprintf(valStr, "%i", loc->val.v8.i);
-				sprintf(prevStr, "%i", loc->hist.back().v8.i);
+				snprintf(valStr, sizeof(valStr), "%i", loc->val.v8.i);
+				snprintf(prevStr, sizeof(prevStr), "%i", loc->hist.back().v8.i);
 			}
 		}
-		sprintf(chgStr, "%u", loc->chgCount);
+		snprintf(chgStr, sizeof(chgStr), "%u", loc->chgCount);
 
 		for (i = 0; i < 4; i++)
 		{

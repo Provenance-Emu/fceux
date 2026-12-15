@@ -74,36 +74,57 @@ GUIMESSAGE subtitleMessage;
 
 bool vidGuiMsgEna = true;
 
+static GuiMessageHandler_t guiMessageHandler = NULL;
+
+void FCEU_SetGuiMessageHandler(GuiMessageHandler_t handler)
+{
+	guiMessageHandler = handler;
+}
+
+// Offer the current message to the driver. If the driver displays it
+// somewhere else, the video overlay is suppressed.
+static void routeGuiMessage(bool isMovieMsg)
+{
+	GuiMessageHandler_t handler = guiMessageHandler;
+
+	if ( handler && handler( guiMessage.errmsg, isMovieMsg ) )
+	{
+		guiMessage.howlong = 0;
+	}
+}
+
 //for input display
 extern int input_display;
 extern uint32 cur_input_display;
 
 bool oldInputDisplay = false;
 
-unsigned int lastu = 0;
+static unsigned int lastu = 0;
 
 std::string AsSnapshotName ="";			//adelikat:this will set the snapshot name when for s savesnapshot as function
 
 void FCEUI_SetSnapshotAsName(std::string name) { AsSnapshotName = name; }
 std::string FCEUI_GetSnapshotAsName() { return AsSnapshotName; }
 
+static void FCEU_DrawPauseCountDown(uint8 *XBuf);
+
 void FCEU_KillVirtualVideo(void)
 {
 	if ( XBuf )
 	{
-		FCEU_free(XBuf); XBuf = NULL;
+		FCEU_afree(XBuf); XBuf = NULL;
 	}
 	if ( XBackBuf )
 	{
-		FCEU_free(XBackBuf); XBackBuf = NULL;
+		FCEU_afree(XBackBuf); XBackBuf = NULL;
 	}
 	if ( XDBuf )
 	{
-		FCEU_free(XDBuf); XDBuf = NULL;
+		FCEU_afree(XDBuf); XDBuf = NULL;
 	}
 	if ( XDBackBuf )
 	{
-		FCEU_free(XDBackBuf); XDBackBuf = NULL;
+		FCEU_afree(XDBackBuf); XDBackBuf = NULL;
 	}
 	//printf("Video Core Cleanup\n");
 }
@@ -116,32 +137,22 @@ void FCEU_KillVirtualVideo(void)
 int FCEU_InitVirtualVideo(void)
 {
 	//Some driver code may allocate XBuf externally.
-	//256 bytes per scanline, * 240 scanline maximum, +16 for alignment,
+	//256 bytes per scanline, * 240 scanline maximum
 	if(XBuf)
 		return 1;
 	
-	XBuf = (u8*)FCEU_malloc(256 * 256 + 16);
-	XBackBuf = (u8*)FCEU_malloc(256 * 256 + 16);
-	XDBuf = (u8*)FCEU_malloc(256 * 256 + 16);
-	XDBackBuf = (u8*)FCEU_malloc(256 * 256 + 16);
-	if(!XBuf || !XBackBuf || !XDBuf || !XDBackBuf)
-	{
-		return 0;
-	}
+	XBuf = (u8*)FCEU_amalloc(256 * 256);
+	XBackBuf = (u8*)FCEU_amalloc(256 * 256);
+	XDBuf = (u8*)FCEU_amalloc(256 * 256);
+	XDBackBuf = (u8*)FCEU_amalloc(256 * 256);
+
 
 	xbsave = XBuf;
 
-	if( sizeof(uint8*) == 4 )
-	{
-		uintptr_t m = (uintptr_t)XBuf;
-		m = ( 8 - m) & 7;
-		XBuf+=m;
-	}
-
 	memset(XBuf,128,256*256);
 	memset(XBackBuf,128,256*256);
-	memset(XBuf,128,256*256);
-	memset(XBackBuf,128,256*256);
+	memset(XDBuf,0,256*256);
+	memset(XDBackBuf,0,256*256);
 
 	return 1;
 }
@@ -264,6 +275,7 @@ void FCEU_PutImage(void)
 		FCEU_DrawLagCounter(XBuf);
 		FCEU_DrawNTSCControlBars(XBuf);
 		FCEU_DrawRecordingStatus(XBuf);
+		FCEU_DrawPauseCountDown(XBuf);
 		ShowFPS();
 	}
 
@@ -400,7 +412,7 @@ void snapAVI()
 		FCEUI_AviVideoUpdate(XBuf);
 }
 
-void FCEU_DispMessageOnMovie(const char *format, ...)
+void FCEU_DispMessageOnMovie( __FCEU_PRINTF_FORMAT const char *format, ...)
 {
 	va_list ap;
 
@@ -417,9 +429,11 @@ void FCEU_DispMessageOnMovie(const char *format, ...)
 
 	if (FCEUI_AviIsRecording() && FCEUI_AviDisableMovieMessages())
 		guiMessage.howlong = 0;
+
+	routeGuiMessage(true);
 }
 
-void FCEU_DispMessage(const char *format, int disppos=0, ...)
+void FCEU_DispMessage( __FCEU_PRINTF_FORMAT const char *format, int disppos, ...)
 {
 	va_list ap;
 
@@ -432,7 +446,7 @@ void FCEU_DispMessage(const char *format, int disppos=0, ...)
 	vsnprintf(temp,sizeof(temp),format,ap);
 	va_end(ap);
 	strcat(temp, "\n");
-	FCEU_printf(temp);
+	FCEU_printf("%s",temp);
 
 	if ( vidGuiMsgEna )
 	{
@@ -453,6 +467,8 @@ void FCEU_DispMessage(const char *format, int disppos=0, ...)
 			guiMessage.howlong = 0;
 	}
 	#endif
+
+	routeGuiMessage(false);
 }
 
 void FCEU_ResetMessages()
@@ -538,9 +554,7 @@ int SaveSnapshot(void)
 
 	for (u = lastu; u < 99999; ++u)
 	{
-		pp=FCEUD_UTF8fopen(FCEU_MakeFName(FCEUMKF_SNAP,u,"png").c_str(),"rb");
-		if(pp==NULL) break;
-		fclose(pp);
+		if (!CheckFileExists(FCEU_MakeFName(FCEUMKF_SNAP,u,"png").c_str())) break;
 	}
 	lastu = u;
 
@@ -625,7 +639,7 @@ PNGerr:
 }
 
 //overloaded SaveSnapshot for "Savesnapshot As" function
-int SaveSnapshot(char fileName[512])
+int SaveSnapshot(const char *fileName)
 {
 	int totallines=FSettings.LastSLine-FSettings.FirstSLine+1;
 	int x,y;
@@ -772,12 +786,44 @@ void ShowFPS(void)
 
 	if ( da > FCEUD_GetTimeFreq() )
 	{
-		sprintf(fpsmsg, "%.1f", (double)boopcount / ((double)da / FCEUD_GetTimeFreq()));
+		snprintf(fpsmsg, sizeof(fpsmsg), "%.1f", (double)boopcount / ((double)da / FCEUD_GetTimeFreq()));
 
 		boopcount = 0;
 		boop_ts = ts;
 	}
 	boopcount++;
 
-	DrawTextTrans(XBuf + ((256 - ClipSidesOffset) - 40) + (FSettings.FirstSLine + 4) * 256, 256, (uint8*)fpsmsg, 0xA0);
+	DrawTextTrans(XBuf + ((256 - ClipSidesOffset) - 40) + (FSettings.FirstSLine + 4) * 256, 256, (uint8*)fpsmsg, FCEU_GUI_WHITE);
+}
+
+bool showPauseCountDown = true;
+
+static void FCEU_DrawPauseCountDown(uint8 *XBuf)
+{
+	if (EmulationPaused & EMULATIONPAUSED_TIMER)
+	{
+		int pauseFramesLeft = FCEUI_PauseFramesRemaining();
+
+		if (showPauseCountDown && (pauseFramesLeft > 0) )
+		{
+			char text[32];
+			int framesPerSec;
+
+			if (PAL || dendy)
+			{
+				framesPerSec = 50;
+			}
+			else
+			{
+				framesPerSec = 60;
+			}
+
+			snprintf(text, sizeof(text), "Unpausing in %d...", (pauseFramesLeft / framesPerSec) + 1);
+
+			if (text[0])
+			{
+				DrawTextTrans(XBuf + ClipSidesOffset + (FSettings.FirstSLine) * 256, 256, (uint8*)text, FCEU_GUI_WHITE);
+			}
+		}
+	}
 }

@@ -73,20 +73,20 @@ public:
 	void highlightClear(void);
 
 protected:
-	void paintEvent(QPaintEvent *event);
-	void resizeEvent(QResizeEvent *event);
-	void wheelEvent(QWheelEvent *event);
-	void mousePressEvent(QMouseEvent *event);
-	void mouseReleaseEvent(QMouseEvent *event);
-	void mouseMoveEvent(QMouseEvent *event);
-	void keyPressEvent(QKeyEvent *event);
+	void paintEvent(QPaintEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
+	void wheelEvent(QWheelEvent *event) override;
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void keyPressEvent(QKeyEvent *event) override;
 
 	void calcFontData(void);
 	QPoint convPixToCursor(QPoint p);
 	bool textIsHighlighted(void);
 	void setHighlightEndCoord(int x, int y);
 	void loadClipboard(const char *txt);
-	void contextMenuEvent(QContextMenuEvent *event);
+	void contextMenuEvent(QContextMenuEvent *event) override;
 	void drawText(QPainter *painter, int x, int y, const char *txt, int maxChars = 256);
 	void calcTextSel(int x, int y);
 	void openBpEditWindow(int editIdx, watchpointinfo *wp, traceRecord_t *recp);
@@ -195,29 +195,29 @@ protected:
 	int traceViewCounter;
 	int recbufHeadLp;
 
-	void closeEvent(QCloseEvent *bar);
+	void closeEvent(QCloseEvent *bar) override;
 
 private:
 public slots:
 	void closeWindow(void);
+	void toggleLoggingOnOff(void);
 private slots:
 	void updatePeriodic(void);
-	void toggleLoggingOnOff(void);
-	void autoUpdateStateChanged(int state);
-	void logToFileStateChanged(int state);
-	void logRegStateChanged(int state);
-	void logFrameStateChanged(int state);
-	void logEmuMsgStateChanged(int state);
-	void symTraceEnaStateChanged(int state);
-	void logProcStatFlagStateChanged(int state);
-	void logCyclesCountStateChanged(int state);
-	void logBreakpointStateChanged(int state);
-	void useStackPointerStateChanged(int state);
-	void toLeftDisassemblyStateChanged(int state);
-	void logInstrCountStateChanged(int state);
-	void logBankNumStateChanged(int state);
-	void logNewMapCodeChanged(int state);
-	void logNewMapDataChanged(int state);
+	void autoUpdateStateChanged(bool state);
+	void logToFileStateChanged(bool state);
+	void logRegStateChanged(bool state);
+	void logFrameStateChanged(bool state);
+	void logEmuMsgStateChanged(bool state);
+	void symTraceEnaStateChanged(bool state);
+	void logProcStatFlagStateChanged(bool state);
+	void logCyclesCountStateChanged(bool state);
+	void logBreakpointStateChanged(bool state);
+	void useStackPointerStateChanged(bool state);
+	void toLeftDisassemblyStateChanged(bool state);
+	void logInstrCountStateChanged(bool state);
+	void logBankNumStateChanged(bool state);
+	void logNewMapCodeChanged(bool state);
+	void logNewMapDataChanged(bool state);
 	void logMaxLinesChanged(int index);
 	void hbarChanged(int value);
 	void vbarChanged(int value);
@@ -232,6 +232,7 @@ int initTraceLogBuffer(int maxRecs);
 
 void openTraceLoggerWindow(QWidget *parent);
 
+int FCEUD_TraceLoggerStop(void);
 int FCEUD_TraceLoggerStart(void);
 int FCEUD_TraceLoggerRunning(void);
 int FCEUD_TraceLoggerBackUpInstruction(void);

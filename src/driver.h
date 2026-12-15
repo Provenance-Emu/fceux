@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iosfwd>
+#include <vector>
 
 FILE *FCEUD_UTF8fopen(const char *fn, const char *mode);
 inline FILE *FCEUD_UTF8fopen(const std::string &n, const char *mode) { return FCEUD_UTF8fopen(n.c_str(),mode); }
@@ -23,7 +24,7 @@ ArchiveScanRecord FCEUD_ScanArchive(std::string fname);
 const char *FCEUD_GetCompilerString();
 
 //This makes me feel dirty for some reason.
-void FCEU_printf(const char *format, ...);
+void FCEU_printf( __FCEU_PRINTF_FORMAT const char *format, ...)  __FCEU_PRINTF_ATTRIBUTE( 1, 2 );
 #define FCEUI_printf FCEU_printf
 
 //Video interface
@@ -81,6 +82,10 @@ void FCEUI_SetInputFourscore(bool attachFourscore);
 bool FCEUI_GetInputFourscore();
 //tells whether the microphone is used
 bool FCEUI_GetInputMicrophone();
+#ifdef __FCEU_TEST_SERVER_ENABLE__
+void FCEUI_SetTestInputOverride(bool enabled);
+void FCEUI_SetTestPadState(int port, uint8 buttons);
+#endif
 
 void FCEUI_UseInputPreset(int preset);
 
@@ -164,6 +169,8 @@ void FCEUI_SetSoundQuality(int quality);
 void FCEUD_SoundToggle(void);
 void FCEUD_SoundVolumeAdjust(int);
 
+int FCEUI_GetStateBank();
+int FCEUI_SetStateBank(int, bool);
 int FCEUI_SelectState(int, int);
 extern void FCEUI_SelectStateNext(int);
 
@@ -192,12 +199,12 @@ void TaseditorManualFunction(void);
 int32 FCEUI_GetDesiredFPS(void);
 void FCEUI_SaveSnapshot(void);
 void FCEUI_SaveSnapshotAs(void);
-void FCEU_DispMessage(const char *format, int disppos, ...);
+void FCEU_DispMessage( __FCEU_PRINTF_FORMAT const char *format, int disppos, ...) __FCEU_PRINTF_ATTRIBUTE( 1, 3 );
 #define FCEUI_DispMessage FCEU_DispMessage
 
 int FCEUI_DecodePAR(const char *code, int *a, int *v, int *c, int *type);
 int FCEUI_DecodeGG(const char *str, int *a, int *v, int *c);
-int FCEUI_AddCheat(const char *name, uint32 addr, uint8 val, int compare, int type);
+int FCEUI_AddCheat(const char *name, uint32 addr, uint8 val, int compare, int type, int status = 1, bool rebuild = true);
 int FCEUI_DelCheat(uint32 which);
 int FCEUI_ToggleCheat(uint32 which);
 int FCEUI_GlobalToggleCheat(int global_enable);
@@ -207,10 +214,10 @@ void FCEUI_CheatSearchGetRange(uint32 first, uint32 last, int (*callb)(uint32 a,
 void FCEUI_CheatSearchGet(int (*callb)(uint32 a, uint8 last, uint8 current, void *data), void *data);
 void FCEUI_CheatSearchBegin(void);
 void FCEUI_CheatSearchEnd(int type, uint8 v1, uint8 v2);
-void FCEUI_ListCheats(int (*callb)(char *name, uint32 a, uint8 v, int compare, int s, int type, void *data), void *data);
+void FCEUI_ListCheats(int (*callb)(const char *name, uint32 a, uint8 v, int compare, int s, int type, void *data), void *data);
 
-int FCEUI_GetCheat(uint32 which, char **name, uint32 *a, uint8 *v, int *compare, int *s, int *type);
-int FCEUI_SetCheat(uint32 which, const char *name, int32 a, int32 v, int compare,int s, int type);
+int FCEUI_GetCheat(uint32 which, std::string *name, uint32 *a, uint8 *v, int *compare, int *s, int *type);
+int FCEUI_SetCheat(uint32 which, const std::string *name, int32 a, int32 v, int compare,int s, int type);
 
 void FCEUI_CheatSearchShowExcluded(void);
 void FCEUI_CheatSearchSetCurrentAsOriginal(void);
@@ -254,6 +261,8 @@ void FCEUI_VSUniToggleDIP(int w);
 uint8 FCEUI_VSUniGetDIPs(void);
 void FCEUI_VSUniSetDIP(int w, int state);
 void FCEUI_VSUniCoin(void);
+void FCEUI_VSUniCoin2(void);
+void FCEUI_VSUniService(void);
 
 void FCEUI_FDSInsert(void); //mbg merge 7/17/06 changed to void fn(void) to make it an EMUCMDFN
 //int FCEUI_FDSEject(void);
@@ -271,6 +280,10 @@ void FCEUI_ClearEmulationFrameStepped();
 void FCEUI_SetEmulationPaused(int val);
 ///toggles the paused bit (bit0) for EmulationPaused. caused FCEUD_DebugUpdate() to fire if the emulation pauses
 void FCEUI_ToggleEmulationPause();
+void FCEUI_PauseForDuration(int secs);
+int FCEUI_PauseFramesRemaining();
+void FCEUI_SetNetPlayPause(bool value);
+bool FCEUI_GetNetPlayPause();
 
 //indicates whether input aids should be drawn (such as crosshairs, etc; usually in fullscreen mode)
 bool FCEUD_ShouldDrawInputAids();
@@ -330,6 +343,9 @@ void FCEUD_DebugBreakpoint(int bp_num);
 ///the driver should log the current instruction, if it wants (we should move the code in the win driver that does this to the shared area)
 void FCEUD_TraceInstruction(uint8 *opcode, int size);
 
+///the driver should flush its trace log
+void FCEUD_FlushTrace();
+
 ///the driver might should update its NTView (only used if debugging support is compiled in)
 void FCEUD_UpdateNTView(int scanline, bool drawall);
 
@@ -356,9 +372,37 @@ enum EFCEUI
 //checks whether an EFCEUI is valid right now
 bool FCEU_IsValidUI(EFCEUI ui);
 
+// RetroAchievements hardcore mode. Always false in builds without RetroAchievements. While it is
+// active the core refuses save state loads, rewind, slow motion, frame advance and cheats.
+bool FCEU_HardcoreActive(void);
+// To be called by the driver (emulator lock held) after FCEU_HardcoreActive() has changed. Becoming
+// active resets the game, leaving it brings the cheats back.
+void FCEU_HardcoreModeChanged(void);
+
+#ifdef FCEUX_HAS_RETRO_ACHIEVEMENTS
+// RetroAchievements hooks, implemented by the driver. All of them are called on
+// the emulator thread (or the thread loading the game) with the emulator lock held.
+bool FCEUD_RetroAchievementsIsHardcore(void);
+void FCEUD_RetroAchievementsGameLoaded(void);
+// Re-opens the loaded game from the paths in GameInfo (archive and IPS patch included) and reads it
+// into image, so the driver does not have to keep a copy of the ROM around.
+bool FCEU_ReadLoadedRomImage(std::vector<uint8> &image);
+void FCEUD_RetroAchievementsGameClosed(void);
+void FCEUD_RetroAchievementsFrame(void);
+void FCEUD_RetroAchievementsReset(void);
+// Progress data stored in savestates. Serialize returns false when there is nothing to store.
+// Deserialize with null data restarts tracking.
+bool FCEUD_RetroAchievementsSerialize(std::vector<uint8> &data);
+void FCEUD_RetroAchievementsDeserialize(const uint8 *data, size_t size);
+#endif
+
 #ifdef __cplusplus
 extern "C"
+{
 #endif
-FILE *FCEUI_UTF8fopen_C(const char *n, const char *m);
+	FILE *FCEUI_UTF8fopen_C(const char *n, const char *m);
+#ifdef __cplusplus
+} // extern C
+#endif
 
 #endif //__DRIVER_H_
